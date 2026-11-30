@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.150.0">
+<meta name="app-version" content="1.151.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -5643,6 +5643,9 @@ function getMissingFields(){
       if(!i.cause) missing.push(`สาเหตุ (Cause) ของ Issue ${i.ticketNo || '(ไม่มีเลขที่)'}`);
     });
   }
+  // กล้อง/DMS/ADAS ต้องเลือก CH (ผู้ใช้ขอ 2026-11-30) — ไม่งั้น buildSheetUpdates() ไม่รู้จะลง Ch ไหน
+  // แล้วกล้องไม่ถูก track เลย ดู missingChannelRows()
+  missingChannelRows().forEach(n=> missing.push(`CH ของกล้อง แถวที่ ${n}`));
   // ปัญหา/แก้ไข had no completeness check at all before this — a repair
   // report could send with zero ปัญหา logged, or any report with zero
   // รายการแก้ไข/อุปกรณ์ที่ติดตั้ง, and still pass. Reuse problemLine()/
@@ -5972,6 +5975,21 @@ async function retrackCurrentReport(){
   }
 }
 
+// แถวกล้องที่ไม่มีช่องให้ลงชีต: มีช่องเลือก CH ให้ (เงื่อนไขเดียวกับ renderFixRows) แต่ไม่ได้เลือก/ไม่มี
+// "ch N" ในหมายเหตุ และไม่ได้เลือกรุ่นเก่า/ช่องว่างจากประวัติทะเบียน (ซึ่งรู้คอลัมน์อยู่แล้ว)
+function missingChannelRows(){
+  const out = [];
+  const newPlate = (state.newPlate || '').trim();
+  state.fixes.forEach((row, i)=>{
+    if(!row || row.section === 'edit' || !row.product || !rowNeedsChannel(row.product)) return;
+    const pickerShown = state.tpl === 'new_install' || state.tpl === 'repair' || isUpgradeLike(state.tpl) || (state.tpl === 'remove' && newPlate);
+    if(!pickerShown || rowChannel(row)) return;
+    if(state.tpl !== 'remove' && tplHasOldModel(state.tpl) && row.oldModel
+      && (vehicleOldModels.some(m=> m.label === row.oldModel) || vehicleEmptySlots.some(m=> m.label === row.oldModel))) return;
+    out.push(i + 1);
+  });
+  return out;
+}
 function untrackableFixRows(){
   const out = [];
   const t = v => String(v || '').trim();
