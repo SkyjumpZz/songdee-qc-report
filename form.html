@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.151.0">
+<meta name="app-version" content="1.152.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -5066,6 +5066,12 @@ function sheetValueForColumn(column, product){
   if(equipmentSheetNameMap[product]) return equipmentSheetNameMap[product];
   // ชีตลงกล้อง BSD ในช่อง Ch ว่า "BSD" (เหมือน DMS/ADAS ด้านล่าง)
   if(/^Ch[1-9]$/.test(column) && isBsdCameraProduct(product)) return 'BSD';
+  // ค่าที่ชีตใช้จริงในคอลัมน์อุปกรณ์ด้านหลัง (Effon/Binary, Speaker AI, Monitor 8CH, AI Box)
+  const pn = String(product || '');
+  if(column === 'MCR'){ const b = /effon/i.test(pn) ? 'Effon' : /binary/i.test(pn) ? 'Binary' : /streamax/i.test(pn) ? 'Streamax' : ''; if(b) return b; }
+  if(column === 'Intercom' && /ลำโพง|speaker/i.test(pn)) return 'Speaker AI';
+  if(column === 'Monitor'){ const m = pn.match(/(\d+)\s*ch/i); if(m) return `Monitor ${m[1]}CH`; }
+  if(column === 'AI System' && /ai\s*box/i.test(pn)) return 'AI Box';
   const type = deviceTypeForProduct(product);
   if(/^Ch[1-9]$/.test(column) && (type === 'dms' || type === 'adas')){
     return type.toUpperCase();
@@ -5075,6 +5081,39 @@ function sheetValueForColumn(column, product){
 
 // ซิม — column เดียวกันที่ MDVR Tracking ใช้เก็บเบอร์ (ดู isSimProduct()).
 const PHONE_NO_COLUMN = "Phone No.";
+
+// อุปกรณ์ "ด้านหลัง" ของชีต (AI System … Alarm Sound) — เดิมเขียนได้เฉพาะตอนช่างเลือก "รุ่นเก่า/
+// ช่องว่าง" จากประวัติทะเบียน ติดตั้งใหม่ไม่มีตัวเลือกนั้นเลย ของพวกนี้จึงไม่เคยถูก track
+// (ผู้ใช้แจ้ง 2026-11-30 — เช่น 00-0051 คอลัมน์ MCR/Intercom/Mic ว่างทั้งแถว) จับคู่จากชื่อสินค้าแทน
+// ไม่จับ สาย/ขาตั้ง/ตัวเทส/อุปกรณ์เสริม และไม่จับกล้อง (ไปทาง CH) หรือ MDVR/ซิม/ตัวบันทึก
+function equipmentColumnForProduct(product){
+  const p = String(product || '');
+  if(!p || /^สาย|cable|ขาตั้ง|wifi|dongle|น๊อท|ตัวเทส|\btest\b|ไม่ได้\)|dome|camera|กล้อง|\d{3,4}p\b/i.test(p)) return '';
+  if(isSimProduct(p) || isStorageProduct(p) || rowNeedsChannel(p) || deviceTypeForProduct(p) === 'mdvr') return '';
+  if(/รูดบัตร|\bmcr\b/i.test(p)) return 'MCR';
+  if(/alarm\s*sound/i.test(p)) return 'Alarm Sound';
+  if(/intercom|ลำโพง|speaker/i.test(p)) return 'Intercom';
+  if(/มอนิเตอร์|monitor/i.test(p)) return 'Monitor';
+  if(/power\s*plug/i.test(p)) return 'Power Plug';
+  if(/emergency|panic|ฉุกเฉิน/i.test(p)) return 'Panic';
+  if(/buzzer/i.test(p)) return 'Buzzer';
+  if(/\bmic\b|ไมค์/i.test(p)) return 'Mic';
+  if(/motor|มอเตอร์/i.test(p)) return 'Motor';
+  if(/ai\s*box/i.test(p)) return 'AI System';
+  if(/fuel/i.test(p)) return 'Fuel Sensor';
+  if(/led\s*switch/i.test(p)) return 'LED switch';
+  if(/sensor\s*display|จอเซนเซอร์/i.test(p)) return 'Sensor Display';
+  const rear = /rear|ถอย/i.test(p), front = /front|หน้า/i.test(p);
+  if(/sensor|เซนเซอร์/i.test(p) && rear !== front) return rear ? 'Rear Sensor' : 'Front Sensor';
+  return '';
+}
+// แถวที่ไม่มีช่อง CH/ตัวบันทึก/เบอร์ — ลงคอลัมน์อุปกรณ์ตามชื่อสินค้า (ถ้าจับคู่ได้)
+function pushEquipmentUpdate(updates, plate, row){
+  const name = row.product === "อื่นๆ (พิมพ์เอง)" ? (row.custom || "") : row.product;
+  const column = equipmentColumnForProduct(name);
+  if(!name || !column || !plate) return;
+  updates.push({ plate, column, value: sheetValueForColumn(column, row.product) || name });
+}
 
 // Sheet write-back — two sources, never both (a report is one job type):
 // 1) รุ่นเก่า picked from the "จากประวัติทะเบียนนี้" group — only then do we
@@ -5109,6 +5148,7 @@ function buildSheetUpdates(){
         const storName = row.product === "อื่นๆ (พิมพ์เอง)" ? (row.custom || "") : row.product;
         if(storName) updates.push({ plate: newPlate, column: row.storageSlot, value: storName });
       }
+      pushEquipmentUpdate(updates, newPlate, row);
       if(!rowChannel(row) || !rowNeedsChannel(row.product)) return;
       const newName = row.product === "อื่นๆ (พิมพ์เอง)" ? (row.custom || "") : row.product;
       if(!newName) return;
@@ -5148,6 +5188,8 @@ function buildSheetUpdates(){
           const storName = row.product === "อื่นๆ (พิมพ์เอง)" ? (row.custom || "") : row.product;
           if(storName) updates.push({ plate: state.plate, column: row.storageSlot, value: storName });
         }
+        // อุปกรณ์อื่นที่ใส่เพิ่มโดยไม่ได้เลือกรุ่นเก่า/ช่องว่าง (MCR, Intercom, Mic, Buzzer …)
+        if(row.section !== 'edit') pushEquipmentUpdate(updates, state.plate, row);
         return;
       }
       // เปลี่ยน MDVR ทั้งเครื่อง (คอลัมน์ "Device type") — เขียนผ่าน
@@ -5180,6 +5222,7 @@ function buildSheetUpdates(){
         const storName = row.product === "อื่นๆ (พิมพ์เอง)" ? (row.custom || "") : row.product;
         if(storName) updates.push({ plate: state.plate, column: row.storageSlot, value: storName });
       }
+      pushEquipmentUpdate(updates, state.plate, row); // MCR / Intercom / Mic / Buzzer / Monitor … (คอลัมน์ด้านหลัง)
       if(!rowChannel(row) || !rowNeedsChannel(row.product)) return;
       const newName = row.product === "อื่นๆ (พิมพ์เอง)" ? (row.custom || "") : row.product;
       if(!newName) return;
