@@ -484,8 +484,9 @@
   .name-view{margin-top:12px; border-top:1px solid var(--line); padding-top:10px;}
   .name-view summary{cursor:pointer; font-size:13.5px; font-weight:600; color:var(--text);}
   .name-view-rows{margin-top:8px;}
-  .name-view-row{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:8px; align-items:center; font-size:12.5px; padding:7px 4px; border-bottom:1px dashed var(--line); cursor:pointer;}
-  .name-view-row:hover{background:var(--bg-input);}
+  .name-view-row{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 96px; gap:8px; align-items:center; font-size:12.5px; padding:6px 2px; border-bottom:1px dashed var(--line);}
+  .name-view-row input{margin:0; padding:8px 10px; font-size:13px; background:var(--bg-input); border-radius:var(--r-sm); box-shadow:inset 0 1px 2px rgba(0,0,0,.25);}
+  .name-view-row.saved input{box-shadow:0 0 0 2px var(--accent-2);}
   .name-view-row .src{overflow-wrap:anywhere; color:var(--text-dim);}
   .name-view-row .out{overflow-wrap:anywhere; font-weight:600; color:var(--text);}
   .name-view-tag{font-size:11px; padding:2px 8px; border-radius:999px; white-space:nowrap; border:1px solid var(--line); color:var(--text-dim);}
@@ -763,8 +764,9 @@
     </div>
     <div class="hint" id="equipmentLineNameMapPreview" style="margin-top:6px;"></div>
     <div class="name-map-status" id="equipmentLineNameMapStatus"></div>
-    <details class="name-view" id="equipmentLineNameView" ontoggle="renderEquipmentLineNameView()">
-      <summary>👁 ดูชื่อที่ลง LINE ทั้งหมด</summary>
+    <details class="name-view" id="equipmentLineNameView" open ontoggle="renderEquipmentLineNameView()">
+      <summary>✏️ แก้ชื่อที่ลง LINE ทั้งหมด</summary>
+      <div class="hint" style="margin-top:6px;font-size:12px">พิมพ์ชื่อที่อยากให้ขึ้นใน LINE ในช่องของแต่ละอุปกรณ์ แล้วกด Enter หรือคลิกออก = บันทึก · ลบข้อความในช่องให้ว่าง = กลับไปใช้ชื่อ Track / ชื่อเดิม</div>
       <input type="text" class="name-map-search" id="equipmentLineNameViewSearch" placeholder="🔍 ค้นหาชื่ออุปกรณ์ หรือชื่อที่ลง LINE" autocomplete="off" oninput="renderEquipmentLineNameView()">
       <div class="name-view-rows" id="equipmentLineNameViewRows"></div>
     </details>
@@ -1498,12 +1500,12 @@ function renderEquipmentLineNameMapOptions(fromSearch){
   if(fromSearch && typeof updateEquipmentLineNameMapPreview === 'function') updateEquipmentLineNameMapPreview();
 }
 
-function renderEquipmentLineNameMapEditor(){
+function renderEquipmentLineNameMapEditor(skipView){
   const wrap = document.getElementById('equipmentLineNameMapRows');
   if(!wrap) return;
   wrap.innerHTML = '';
   renderEquipmentLineNameMapOptions();
-  renderEquipmentLineNameView();
+  if(!skipView) renderEquipmentLineNameView();
   Object.entries(equipmentLineNameMap).sort(([a],[b])=>a.localeCompare(b)).forEach(([itemName, realName])=>{
     const row = document.createElement('div');
     row.className = 'name-map-row';
@@ -1526,46 +1528,51 @@ function renderEquipmentLineNameMapEditor(){
   });
 }
 
-// "ดูชื่อที่ลง LINE ทั้งหมด" (ผู้ใช้ขอ 2026-12-02) — ทุกชื่อที่ฟอร์มเลือกได้ → ชื่อที่จะขึ้นใน LINE จริง
-// ลำดับเดียวกับ equipmentLineName() ในฟอร์ม: ชื่อ LINE ที่ตั้งไว้ → ชื่อ Track (ชีต) → ชื่อเดิม
-// กดแถวที่ยังไม่ได้ตั้งชื่อ LINE = เลือกไว้ในช่องเพิ่มด้านบนให้พิมพ์ชื่อใหม่ได้เลย
+// "แก้ชื่อที่ลง LINE ทั้งหมด" (ผู้ใช้ขอ 2026-12-02, Super admin) — ทุกชื่อที่ฟอร์มเลือกได้ พร้อมช่องแก้ชื่อที่ลง LINE
+// ของแต่ละตัวโดยตรง (บันทึกลง sd:equipmentLineNameMap เดียวกับรายการด้านบน) ช่องว่าง = ไม่ตั้ง → ฟอร์มใช้ชื่อ Track
+// (ชีต) แล้วค่อยชื่อเดิม ตามลำดับเดียวกับ equipmentLineName() ในฟอร์ม (placeholder บอกชื่อที่จะใช้แทน)
+function lineNameTagHtml(n){
+  const lineName = (equipmentLineNameMap[n] || '').trim(), trackName = (equipmentSheetNameMap[n] || '').trim();
+  return lineName ? '<span class="name-view-tag line">ตั้งชื่อ LINE</span>'
+    : trackName ? '<span class="name-view-tag track">ใช้ชื่อ Track</span>' : '<span class="name-view-tag">ชื่อเดิม</span>';
+}
 function renderEquipmentLineNameView(){
   const det = document.getElementById('equipmentLineNameView');
   const wrap = document.getElementById('equipmentLineNameViewRows');
   if(!det || !wrap || !det.open) return;
+  if(wrap.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // กำลังพิมพ์อยู่ ไม่วาดทับ
   const q = ((document.getElementById('equipmentLineNameViewSearch') || {}).value || '').trim().toLowerCase();
   const esc = v=> String(v == null ? '' : v).replace(/[&<>"']/g, c=> ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const groups = equipmentNameOptionGroups({}, '');
   // ชื่อที่ตั้งไว้ใน map แต่ไม่อยู่ในรายการ (เช่น ชื่อเก่าที่เลิกใช้) ก็ให้เห็นด้วย
   const listed = new Set(groups.flatMap(g=> g.items));
-  const orphan = [...new Set([...Object.keys(equipmentLineNameMap), ...Object.keys(equipmentSheetNameMap)])].filter(n=> !listed.has(n));
+  const orphan = Object.keys(equipmentLineNameMap).filter(n=> !listed.has(n));
   if(orphan.length) groups.push({ label: 'ตั้งชื่อไว้ แต่ไม่อยู่ในรายการแล้ว', items: orphan.sort((a,b)=>a.localeCompare(b)) });
   let total = 0;
   const html = groups.map(g=>{
     const rows = g.items.map(n=>{
       const lineName = (equipmentLineNameMap[n] || '').trim(), trackName = (equipmentSheetNameMap[n] || '').trim();
-      const out = lineName || trackName || n;
-      if(q && !n.toLowerCase().includes(q) && !out.toLowerCase().includes(q)) return '';
+      if(q && !n.toLowerCase().includes(q) && !(lineName || trackName || n).toLowerCase().includes(q)) return '';
       total++;
-      const tag = lineName ? '<span class="name-view-tag line">ตั้งชื่อ LINE</span>'
-        : trackName ? '<span class="name-view-tag track">ใช้ชื่อ Track</span>' : '<span class="name-view-tag">ชื่อเดิม</span>';
-      return `<div class="name-view-row" data-name="${esc(n)}" title="${lineName ? 'แก้ได้ที่รายการด้านบน' : 'กดเพื่อตั้งชื่อ LINE ให้รายการนี้'}"><span class="src">${esc(n)}</span><span class="out">→ ${esc(out)}</span>${tag}</div>`;
+      return `<div class="name-view-row" data-name="${esc(n)}"><span class="src">${esc(n)}</span>`
+        + `<input type="text" value="${esc(lineName)}" placeholder="${esc(trackName || n)}" autocomplete="off">`
+        + `<span class="tag-slot">${lineNameTagHtml(n)}</span></div>`;
     }).join('');
     return rows ? `<div class="name-view-group">${esc(g.label)}</div>${rows}` : '';
   }).join('');
   wrap.innerHTML = html || `<div class="hint" style="padding:8px 4px">${q ? 'ไม่พบชื่อที่ค้นหา' : 'ยังไม่มีรายการ'}</div>`;
-  det.querySelector('summary').textContent = `👁 ดูชื่อที่ลง LINE ทั้งหมด (${total} รายการ${q ? ' ที่ตรงคำค้น' : ''})`;
-  wrap.querySelectorAll('.name-view-row').forEach(r=> r.onclick = ()=>{
-    const n = r.dataset.name;
-    if(n in equipmentLineNameMap) return;
-    const search = document.getElementById('equipmentLineNameMapSearch');
-    if(search) search.value = n;
-    renderEquipmentLineNameMapOptions(true);
-    const sel = document.getElementById('equipmentLineNameMapNewItem');
-    if(sel && [...sel.options].some(o=> o.value === n)) sel.value = n;
-    updateEquipmentLineNameMapPreview();
-    const inp = document.getElementById('equipmentLineNameMapNewReal');
-    if(inp){ inp.scrollIntoView({ block:'center', behavior:'smooth' }); inp.focus(); }
+  det.querySelector('summary').textContent = `✏️ แก้ชื่อที่ลง LINE ทั้งหมด (${total} รายการ${q ? ' ที่ตรงคำค้น' : ''})`;
+  wrap.querySelectorAll('.name-view-row').forEach(r=>{
+    const n = r.dataset.name, inp = r.querySelector('input');
+    inp.onkeydown = e=>{ if(e.key === 'Enter'){ e.preventDefault(); inp.blur(); } };
+    inp.onchange = async ()=>{
+      const v = inp.value.trim();
+      if(v) equipmentLineNameMap[n] = v; else delete equipmentLineNameMap[n];
+      r.querySelector('.tag-slot').innerHTML = lineNameTagHtml(n);
+      renderEquipmentLineNameMapEditor(true); // รายการที่ตั้งไว้ด้านบน — ไม่วาดรายการนี้ซ้ำ (เสียตำแหน่งที่กำลังแก้)
+      await persistEquipmentLineNameMap();
+      r.classList.add('saved'); setTimeout(()=> r.classList.remove('saved'), 900);
+    };
   });
 }
 
