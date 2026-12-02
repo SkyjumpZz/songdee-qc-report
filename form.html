@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.157.0">
+<meta name="app-version" content="1.158.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -2973,6 +2973,22 @@ function diffReportFields(oldDoc, payload){
   }
   return changes;
 }
+// ส่งซ้ำรายงานที่แก้ไข — บอกในข้อความ LINE ว่าแก้อะไรจากเดิม (ผู้ใช้ขอ 2026-12-02) ใช้ตัวเทียบเดียวกับ
+// log ประวัติการแก้ไข (diffReportFields) เทียบรายงานเดิมที่เปิดมา (originalReportDoc) กับฟอร์มตอนนี้
+// buildMessage()/buildLineCard() ถูกเรียกก่อน saveReportReliably() ซึ่งเป็นจุดที่ originalReportDoc ถูกแทนด้วยของใหม่
+function editChangesForLine(){
+  if(!isResendOfExistingReport || isQuickResend || !originalReportDoc) return [];
+  try{
+    return diffReportFields(originalReportDoc, { ...state, onSiteTechNames: techStockOwnerNames })
+      .filter(c=> String(c.from) !== String(c.to));
+  }catch(e){ console.error('[edit changes]', e); return []; }
+}
+function editChangeLines(max){
+  const changes = editChangesForLine();
+  const lines = changes.slice(0, max).map(c=> `- ${c.label}: ${c.from} → ${c.to}`);
+  if(changes.length > max) lines.push(`- และอีก ${changes.length - max} รายการ`);
+  return lines;
+}
 async function logReportChange(action, payload, changes){
   try{
     await _db.collection('qc_report_logs').add({
@@ -5746,7 +5762,12 @@ function buildRemoveFixSections(){
 function buildMessage(){
   const dateStr = state.date ? state.date.split('-').reverse().join('/') : '(ยังไม่ระบุวันที่)';
   const lines = [];
-  if(isResendOfExistingReport && !isQuickResend) lines.push('📝 แก้ไขจากรายงานเดิม (ส่งซ้ำ)');
+  if(isResendOfExistingReport && !isQuickResend){
+    lines.push('📝 แก้ไขจากรายงานเดิม (ส่งซ้ำ)');
+    const editLines = editChangeLines(12);
+    if(editLines.length){ lines.push('แก้จากเดิม (เดิม → ใหม่)'); lines.push(...editLines); }
+    lines.push('');
+  }
   else if(isQuickResend) lines.push('🔁 ส่งซ้ำ (ไม่มีการแก้ไข)');
   lines.push(`${dateStr} ${TEMPLATES[state.tpl].label}${state.customer ? ' ' + state.customer : ''}`);
   if(state.fleet) lines.push(`Fleet: ${state.fleet}`);
@@ -5852,6 +5873,10 @@ function buildLineCard(){
   fields.push({label:'ผู้ทดสอบ', value: tester.techName || '-'});
 
   const sections = [];
+  const editLines = (isResendOfExistingReport && !isQuickResend) ? editChangeLines(12) : [];
+  if(editLines.length){
+    sections.push({ heading:'📝 แก้จากเดิม (เดิม → ใหม่)', lines: editLines.map(l=>l.replace(/^- /,'• ')) });
+  }
   const problemLines = tplHasProblems(state.tpl) ? state.problems.map(problemLine).filter(Boolean) : [];
   if(problemLines.length){
     sections.push({ heading:'❗ ปัญหา', lines: problemLines.map(l=>l.replace(/^- /,'• ')) });
