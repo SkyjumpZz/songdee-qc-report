@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.153.0">
+<meta name="app-version" content="1.154.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -376,6 +376,25 @@
     color:var(--text-dim); margin-bottom:8px;
   }
   .remove-subsection .fix-entry{background:var(--bg-input);}
+  .plate-flow{display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-weight:700; font-size:15px; margin-bottom:12px;}
+  .plate-flow span{border:1px solid var(--line); border-radius:var(--r-sm); padding:6px 12px; background:var(--bg-panel);}
+  .plate-flow i{font-style:normal; color:var(--text-dim);}
+  .move-head{display:flex; gap:8px; margin-bottom:10px;}
+  .move-head .btn-add{margin-top:0; padding:9px;}
+  .move-row{border:1px solid var(--line-soft); border-radius:var(--r-sm); background:var(--bg-input); padding:10px 12px; margin-bottom:8px;}
+  .move-row .nm{font-size:13.5px; font-weight:600; margin-bottom:7px; overflow-wrap:anywhere;}
+  .move-seg{display:flex; gap:6px; flex-wrap:wrap;}
+  .move-seg button{flex:1; min-width:86px; border:1px solid var(--line); background:var(--bg-panel); color:var(--text-dim); border-radius:var(--r-pill); padding:7px 8px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer;}
+  .move-seg button.on.mv{border-color:var(--accent-2); color:#0f7a4f; background:rgba(61,220,151,.14);}
+  .move-seg button.on.rm{border-color:var(--accent); color:var(--accent); background:rgba(216,25,33,.08);}
+  .move-seg button.on.st{border-color:var(--text-dim); color:var(--text);}
+  .move-row select{margin-top:8px;}
+  .track-preview .ln{font-size:12.5px; padding:6px 0; border-top:1px dashed var(--line-soft); display:flex; gap:8px; align-items:baseline;}
+  .track-preview .ln:first-child{border-top:0;}
+  .tp-tag{font-size:11px; font-weight:700; padding:2px 8px; border-radius:var(--r-pill); white-space:nowrap;}
+  .tp-tag.ok{background:rgba(61,220,151,.16); color:#0f7a4f;}
+  .tp-tag.cl{background:rgba(216,25,33,.08); color:var(--accent);}
+  .tp-tag.bad{background:var(--accent); color:#fff;}
   .photo-grid{display:grid; grid-template-columns:repeat(3, 1fr); gap:9px; margin-bottom:12px;}
   .photo-thumb{
     position:relative; aspect-ratio:1; border-radius:var(--r-sm); overflow:hidden;
@@ -845,13 +864,23 @@
     <!-- ถอดย้ายอุปกรณ์ + อัปเกรด — renderRemoveSections() fills these; toggled
          against #fixRows/#addFixBtn above in renderFixRows(). -->
     <div id="removeSections" class="app-hidden">
+      <!-- ถอดย้ายคันเท่านั้น — renderMoveSet(): ของบนรถคันเก่าจาก Tracking ทีละชิ้น ย้าย/ถอดเก็บ/อยู่คันเดิม -->
+      <div class="remove-subsection app-hidden" id="moveSetPanel">
+        <div class="plate-flow" id="moveSetPlates"></div>
+        <div class="remove-subsection-title">ของบนรถคันเก่า (จาก Tracking) — เลือกว่าแต่ละชิ้นไปไหน</div>
+        <div class="move-head">
+          <button type="button" class="btn-add" onclick="setMoveAll('mv')">🚚 ย้ายทั้งชุด</button>
+          <button type="button" class="btn-add" onclick="setMoveAll('st')">ล้างที่เลือก</button>
+        </div>
+        <div id="moveSetRows"></div>
+      </div>
       <div class="remove-subsection">
-        <div class="remove-subsection-title">① ถอด</div>
+        <div class="remove-subsection-title" id="removeOldTitle">① ถอด</div>
         <div id="removeOldRows"></div>
         <button class="btn-add" type="button" id="addRemoveOldBtn" onclick="addRemoveOldRow()">+ เพิ่มอุปกรณ์ที่ถอด</button>
       </div>
       <div class="remove-subsection">
-        <div class="remove-subsection-title">② ติดตั้ง</div>
+        <div class="remove-subsection-title" id="removeNewTitle">② ติดตั้ง</div>
         <div id="removeNewRows"></div>
         <button class="btn-add" type="button" id="addRemoveNewBtn" onclick="addRemoveNewRow()">+ เพิ่มอุปกรณ์ที่ติดตั้ง</button>
         <!-- อัปเกรดเท่านั้น (ล็อกตามใบเบิก/ของ Spare — ดู installCtx ใน
@@ -863,6 +892,10 @@
         <div id="removeEditRows"></div>
         <button class="btn-add" type="button" id="addRemoveEditBtn" onclick="addRemoveEditRow()">+ เพิ่มรายการแก้ไข</button>
         <button class="btn-add app-hidden" type="button" id="addRemoveEditExtraBtn" onclick="addRemoveEditRow(true)">+ เพิ่มของนอกเหนือรายการ</button>
+      </div>
+      <div class="remove-subsection app-hidden" id="trackPreviewPanel">
+        <div class="remove-subsection-title">👁 สิ่งที่จะลง Tracking (ดูก่อนส่ง แก้ได้จนกว่าจะส่ง)</div>
+        <div class="track-preview" id="trackPreview"></div>
       </div>
     </div>
   </div>
@@ -1935,19 +1968,163 @@ async function pushMdvrUnitSwaps(){
 // → ย้ายแถวเครื่อง (IMEI) ใน MDVR Tracking ไปเป็นทะเบียนใหม่ทั้งแถว (/mdvr-move) ก่อนขั้นอื่น
 // เดิมแค่ล้างข้อความ "Device type" บนคันเก่า เครื่องยังผูกทะเบียนเก่า และทุกอย่างของคันใหม่เขียนไม่ลง
 const MDVR_MOVE_ENDPOINT = 'https://songdee-vehicle-lookup.songdeegps.workers.dev/mdvr-move';
-function removeMovesMdvr(){
-  if(state.tpl !== 'remove' || !(state.newPlate || '').trim()) return false;
-  return state.fixes.some(r=>{
-    if(!r || r.section === 'edit' || !r.oldModel) return false;
+function removeMdvrRow(){
+  return state.fixes.find(r=>{
+    if(!r || r.section !== 'remove' || !r.oldModel) return false;
     const src = vehicleOldModels.find(m=> m.label === r.oldModel);
     return src ? src.column === 'Device type' : deviceTypeForProduct(r.oldModel) === 'mdvr';
   });
+}
+function removeMovesMdvr(){
+  if(state.tpl !== 'remove' || !(state.newPlate || '').trim()) return false;
+  const r = removeMdvrRow();
+  if(!r) return false;
+  return r.auto ? moveActOf(r.auto) === 'mv' : true; // แถวกรอกเอง (แบบเดิม) = ย้ายไปด้วย
+}
+// เลือก "ถอดเก็บ" ที่ตัว MDVR ในแผงของบนรถคันเก่า → แถวเครื่องกลับเป็น Under Checking (/mdvr-unassign)
+const MDVR_UNASSIGN_ENDPOINT = 'https://songdee-vehicle-lookup.songdeegps.workers.dev/mdvr-unassign';
+function removeUnassignsMdvr(){
+  if(state.tpl !== 'remove') return false;
+  const r = removeMdvrRow();
+  return !!(r && r.auto && moveActOf(r.auto) === 'rm');
+}
+
+// ===== ถอดย้ายคัน: แผง "ของบนรถคันเก่า" — แต่ละชิ้น ย้ายไปคันใหม่ / ถอดเก็บ / อยู่คันเดิม =====
+// เก็บเป็นแถว fixes ปกติ (auto = ป้ายของชิ้นนั้น): ถอด = section "remove" (oldModel = ป้ายจากประวัติ),
+// ย้าย = เพิ่มแถว "install" ที่รู้คอลัมน์ปลายทางแน่นอน (targetColumn/targetValue = ค่าเดิมในชีต, CH เปลี่ยนได้)
+// เส้นทาง write-back/ข้อความ LINE/ประวัติเดิมใช้ได้ทั้งหมด ไม่ต้องเก็บสถานะแยก
+const MOVE_ACT_LABEL = { mv:'ย้ายไปคันใหม่', rm:'ถอดเก็บ', st:'อยู่คันเดิม' };
+function moveItems(){ return (vehicleOldModels || []).filter(m=> m && m.column && m.label); }
+function moveActOf(label){
+  if(state.fixes.some(r=> r.auto === label && r.section === 'install')) return 'mv';
+  if(state.fixes.some(r=> r.auto === label && r.section === 'remove')) return 'rm';
+  return 'st';
+}
+function moveProductName(item){
+  if(item.column === PHONE_NO_COLUMN) return 'ซิมการ์ด';
+  return /^yes$/i.test(item.value || '') ? item.column : (item.value || item.column);
+}
+function applyMoveAct(item, act, ch){
+  const label = item.label;
+  const prevCh = (state.fixes.find(r=> r.auto === label && r.section === 'install') || {}).ch;
+  state.fixes = state.fixes.filter(r=> r.auto !== label);
+  if(act === 'st') return;
+  const blank = {product:"", qty:1, custom:"", oldModel:"", oldModelCustom:"", newSN:"", oldSN:"", ch:"", storageSlot:"", phoneNo:"", oldPhoneNo:"", remark:"", newMdvrImei:"", mdvrDeviceId:"", mdvrServer:""};
+  const type = deviceTypeForProduct(label);
+  const sn = (type && type !== 'mdvr' && deviceLookup[type] && deviceLookup[type].sn) || '';
+  const isPhone = item.column === PHONE_NO_COLUMN;
+  // ถอดเก็บ: SN เดิมไปทาง /device-swap ฝั่งถอด (Under Checking) · ย้าย: SN เดิมไปติดทะเบียนใหม่แทน
+  state.fixes.push({...blank, section:'remove', auto:label, oldModel:label, oldSN: act === 'rm' ? sn : '', oldPhoneNo: isPhone ? (item.value || '') : ''});
+  if(act === 'mv'){
+    const isCh = /^Ch[1-9]$/.test(item.column);
+    state.fixes.push({...blank, section:'install', auto:label, product: moveProductName(item),
+      ch: isCh ? (ch || prevCh || item.column) : '', phoneNo: isPhone ? (item.value || '') : '', newSN: sn,
+      targetColumn: item.column, targetValue: item.value || ''});
+  }
+}
+function setMoveAct(i, act){
+  const item = moveItems()[i]; if(!item) return;
+  applyMoveAct(item, act);
+  renderFixRows(); updatePreview();
+}
+function setMoveCh(i, ch){
+  const item = moveItems()[i]; if(!item) return;
+  applyMoveAct(item, 'mv', ch);
+  renderFixRows(); updatePreview();
+}
+function setMoveAll(act){
+  moveItems().forEach(item=> applyMoveAct(item, act));
+  renderFixRows(); updatePreview();
+}
+function renderMoveSet(){
+  const panel = document.getElementById('moveSetPanel');
+  if(!panel) return;
+  const on = state.tpl === 'remove';
+  panel.classList.toggle('app-hidden', !on);
+  const t1 = document.getElementById('removeOldTitle'), t2 = document.getElementById('removeNewTitle');
+  if(t1) t1.textContent = on ? '① ถอด (เพิ่มเอง — ของที่ไม่อยู่ในรายการด้านบน)' : '① ถอด';
+  if(t2) t2.textContent = on ? '② ติดตั้ง (เพิ่มเอง — ของใหม่ที่ติดคันใหม่)' : '② ติดตั้ง';
+  if(!on) return;
+  const esc = v=> String(v == null ? '' : v).replace(/[&<>"']/g, c=> ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  document.getElementById('moveSetPlates').innerHTML =
+    `<span>${esc(state.plate || 'ทะเบียนเก่า')}</span><i>→</i><span>${esc(state.newPlate || 'ทะเบียนใหม่')}</span>`;
+  const rowsEl = document.getElementById('moveSetRows');
+  const items = moveItems();
+  if(!items.length){
+    rowsEl.innerHTML = `<div class="stock-lock-banner">${state.plate ? 'ไม่พบของของทะเบียนนี้ใน Tracking — กรอกเองที่ ① ถอด / ② ติดตั้ง ด้านล่าง' : 'ใส่ทะเบียนเก่าก่อน ระบบจะดึงของบนรถจาก Tracking มาให้เลือก'}</div>`;
+    return;
+  }
+  rowsEl.innerHTML = items.map((it, i)=>{
+    const act = moveActOf(it.label);
+    const inst = state.fixes.find(r=> r.auto === it.label && r.section === 'install');
+    const chSel = (act === 'mv' && /^Ch[1-9]$/.test(it.column))
+      ? `<select onchange="setMoveCh(${i}, this.value)">${MDVR_CHANNEL_OPTIONS.map(c=> `<option value="${c}" ${((inst && inst.ch) || it.column) === c ? 'selected' : ''}>${c} บนคันใหม่${c === it.column ? ' (ช่องเดิม)' : ''}</option>`).join('')}</select>` : '';
+    return `<div class="move-row"><div class="nm">${esc(it.label)}</div><div class="move-seg">${['mv','rm','st'].map(k=>
+      `<button type="button" class="${k}${act === k ? ' on' : ''}" onclick="setMoveAct(${i}, '${k}')">${MOVE_ACT_LABEL[k]}</button>`).join('')}</div>${chSel}</div>`;
+  }).join('');
+}
+
+// ทะเบียนใหม่มี MDVR ใน Tracking แล้วหรือยัง — ใช้เตือนในพรีวิว (null = ยังไม่รู้)
+let newPlateHasMdvr = null, _newPlateTimer = null;
+function checkNewPlateMdvr(){
+  clearTimeout(_newPlateTimer);
+  newPlateHasMdvr = null;
+  const plate = (state.newPlate || '').trim();
+  if(state.tpl !== 'remove' || !plate) return;
+  _newPlateTimer = setTimeout(async ()=>{
+    try{
+      const res = await authFetch(`${VEHICLE_LOOKUP_ENDPOINT}?plate=${encodeURIComponent(plate)}`);
+      const data = await res.json();
+      if((state.newPlate || '').trim() !== plate) return;
+      newPlateHasMdvr = Array.isArray(data.items) && data.items.some(m=> m.column === 'Device type');
+    }catch(e){ newPlateHasMdvr = null; }
+    renderTrackPreview();
+  }, 600);
+}
+// พรีวิว "สิ่งที่จะลง Tracking" — คำนวณจากฟังก์ชันเดียวกับที่ใช้เขียนจริง (build*) จึงตรงกับของจริงเสมอ
+function renderTrackPreview(){
+  const panel = document.getElementById('trackPreviewPanel');
+  if(!panel) return;
+  const on = state.tpl === 'remove';
+  panel.classList.toggle('app-hidden', !on);
+  if(!on) return;
+  const esc = v=> String(v == null ? '' : v).replace(/[&<>"']/g, c=> ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ln = (tag, cls, text)=> `<div class="ln"><span class="tp-tag ${cls}">${tag}</span><span>${text}</span></div>`;
+  const out = [];
+  const oldP = esc((state.plate || '').trim() || 'ทะเบียนเก่า'), newP = esc((state.newPlate || '').trim() || 'ทะเบียนใหม่');
+  try{
+    const moved = removeMovesMdvr(), unassign = removeUnassignsMdvr();
+    if(moved) out.push(ln('ย้ายแถว', 'ok', `MDVR: ทะเบียน ${oldP} → ${newP} + วันที่ติดตั้ง / ช่าง / note`));
+    if(unassign) out.push(ln('ถอดเก็บ', 'cl', `MDVR ของ ${oldP} → Under Checking (ล้างทะเบียนและข้อมูลรถ)`));
+    buildSheetUpdates().forEach(u=> out.push(ln('เขียน', 'ok', `${esc(u.plate || newP)} · ${esc(u.column)} = ${esc(u.value)}`)));
+    buildSheetClears().forEach(c=> out.push(ln('ล้าง', 'cl', `${esc(c.plate || oldP)} · ${esc(c.column)} + note ถอด`)));
+    buildDeviceSwaps().forEach(sw=> out.push(ln(sw.newSN ? 'ย้าย SN' : 'ถอด SN', sw.newSN ? 'ok' : 'cl',
+      `${esc(sw.type.toUpperCase())} ${esc(sw.newSN || sw.oldSN)} → ${sw.newSN ? esc(sw.plate) : 'Under Checking'}`)));
+    if(state.newPlate) out.push(ln('เช็คลิสต์', 'ok', `จุดวาง MDVR / จุดจั๊มไฟ / Province / DLT / กล่องเหล็ก → ${newP}`));
+    const writesNew = buildSheetUpdates().length > 0 || !!state.newPlate;
+    if(!moved && writesNew && newPlateHasMdvr === false)
+      out.push(ln('ตรวจ', 'bad', `${newP} ยังไม่มี MDVR ใน Tracking — ข้อมูลคันใหม่จะเขียนไม่ลง (ถ้า MDVR ย้ายไปด้วย เลือก "ย้ายไปคันใหม่" ที่ตัว MDVR)`));
+    if(moved && newPlateHasMdvr === true)
+      out.push(ln('ตรวจ', 'bad', `${newP} มี MDVR ใน Tracking อยู่แล้ว — ระบบจะไม่ย้ายทับ ตรวจสอบทะเบียนก่อนส่ง`));
+  }catch(e){ console.error('[track preview]', e); }
+  document.getElementById('trackPreview').innerHTML = out.length ? out.join('')
+    : `<div class="ln"><span>ยังไม่มีอะไรจะลง Tracking — เลือกของที่ย้าย/ถอดด้านบนก่อน</span></div>`;
 }
 // ทะเบียนที่ข้อมูลการติดตั้ง (เช็คลิสต์) ควรลง — ถอดย้ายคันคือคันใหม่เสมอ
 function trackInstallPlate(){
   return state.tpl === 'remove' ? (state.newPlate || '').trim() : (state.plate || '').trim();
 }
 async function pushMdvrMove(){
+  if(removeUnassignsMdvr()){
+    const r = await authFetch(MDVR_UNASSIGN_ENDPOINT, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ plate: (state.plate || '').trim(), date: state.date || '', technician: onSiteTechName(), technicianRaw: onSiteTechNameRaw() })
+    });
+    const d = await r.json();
+    if(!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    return { ...d, unassigned: true };
+  }
   if(!removeMovesMdvr()) return null;
   const res = await authFetch(MDVR_MOVE_ENDPOINT, {
     method:'POST',
@@ -4536,7 +4713,9 @@ function renderRemoveSections(ctx){
   oldContainer.innerHTML = ''; newContainer.innerHTML = ''; editContainer.innerHTML = '';
 
   const installCtx = state.tpl === 'remove' ? { ...ctx, locked: false } : ctx;
+  renderMoveSet();
   state.fixes.forEach((row, idx)=>{
+    if(row.auto) return; // แถวที่สร้างจากแผง "ของบนรถคันเก่า" (renderMoveSet) — ไม่โชว์ซ้ำในช่องกรอกเอง
     if(row.section === 'edit'){
       editContainer.appendChild(buildProductHalf(row, idx, ctx));
       return;
@@ -4950,6 +5129,13 @@ function problemLine(row){
 }
 
 function fixLine(row){
+  // ถอดย้ายคัน: ของที่เลือก "ย้ายไปคันใหม่" จากแผงของบนรถคันเก่า — บรรทัดเดียว แทน ถอด + ติดตั้ง ซ้ำกัน
+  if(row && row.auto && state.tpl === 'remove' && moveActOf(row.auto) === 'mv'){
+    if(row.section !== 'install') return null;
+    const ch = rowChannel(row);
+    const chMove = /^Ch[1-9]$/.test(row.targetColumn || '') && ch && ch !== row.targetColumn ? ` (${row.targetColumn} → ${ch})` : '';
+    return `- 🚚 ย้ายไปคันใหม่: ${row.auto}${chMove}`;
+  }
   // ชื่อ catalog ดิบของจริง (ไม่ผ่าน equipmentLineNameMap) — "อื่นๆ (พิมพ์เอง)" เป็น
   // ชื่อที่ช่างพิมพ์เองอยู่แล้ว ไม่ต้องแมปซ้ำ (ไม่มีทางอยู่ใน map อยู่แล้วเพราะไม่ใช่
   // ชื่อ catalog แต่กันไว้เผื่อชื่อที่พิมพ์เองบังเอิญซ้ำคีย์ในแมป)
@@ -5164,6 +5350,14 @@ function buildSheetUpdates(){
     if(!newPlate) return updates;
     state.fixes.forEach(row=>{
       if(row.section === 'edit') return;
+      // แถวจากแผง "ของบนรถคันเก่า" ที่เลือกย้าย — รู้คอลัมน์และค่าเดิมในชีตแน่นอน (CH เปลี่ยนได้)
+      // ตัว MDVR เอง (Device type) ย้ายทั้งแถวผ่าน pushMdvrMove() แทน
+      if(row.targetColumn){
+        if(row.section !== 'install' || row.targetColumn === 'Device type' || !row.targetValue) return;
+        const col = /^Ch[1-9]$/.test(row.targetColumn) ? (rowChannel(row) || row.targetColumn) : row.targetColumn;
+        updates.push({ plate: newPlate, column: col, value: row.targetValue });
+        return;
+      }
       // ซิม — ย้ายไปลงทะเบียนใหม่ด้วยเบอร์ที่กรอก ไม่ใช่ช่อง Ch (ซิมไม่มี
       // channel) เลยต้องเช็คแยกก่อนเงื่อนไข row.ch/rowNeedsChannel ด้านล่าง
       if(isSimProduct(row.product)){
@@ -5299,6 +5493,7 @@ function buildSheetClears(){
   if(state.tpl === 'remove'){
     // MDVR ย้ายไปด้วย: แถวเครื่องกลายเป็นทะเบียนใหม่แล้ว (pushMdvrMove) — ล้างบนแถวนั้นเฉพาะของที่ถอด
     // แล้วไม่ได้ติดกลับ (คอลัมน์ที่ฝั่ง "② ติดตั้ง" เขียนใหม่ไม่ล้าง) และไม่ล้าง "Device type" (ตัวเครื่องย้ายไปด้วย)
+    if(removeUnassignsMdvr()) return clears; // /mdvr-unassign ล้างข้อมูลรถทั้งแถวไปแล้ว
     const moved = removeMovesMdvr();
     const plate = moved ? state.newPlate.trim() : (state.plate || '').trim();
     const rewritten = moved ? new Set(buildSheetUpdates().map(u=> u.column)) : new Set();
@@ -5749,6 +5944,7 @@ function getMissingFields(){
 
 function updatePreview(){
   document.getElementById('preview').textContent = buildMessage();
+  renderTrackPreview();
   // แถวที่ระบบ Track ไม่อัปเดต — โชว์บนหน้าเว็บเฉยๆ ไม่ถามตอนส่ง ไม่ลง LINE (ดู untrackableFixRows())
   const untrackedEl = document.getElementById('untrackedWarning');
   if(untrackedEl){
@@ -5778,7 +5974,7 @@ document.getElementById('jobDateYear').addEventListener('change', onJobDateSelec
 // เลือกจาก dropdown (onPick) เท่านั้น พิมพ์เฉยๆ แค่กรองลิสต์ ไม่ commit ค่า
 document.getElementById('jobPlate').addEventListener('input', e=>{ state.plate = e.target.value; updatePreview(); scheduleStockLockCheck(); });
 document.getElementById('jobTrailerPlate').addEventListener('input', e=>{ state.trailerPlate = e.target.value; updatePreview(); });
-document.getElementById('jobNewPlate').addEventListener('input', e=>{ state.newPlate = e.target.value; updatePreview(); renderFixRows(); });
+document.getElementById('jobNewPlate').addEventListener('input', e=>{ state.newPlate = e.target.value; checkNewPlateMdvr(); updatePreview(); renderFixRows(); });
 document.getElementById('jobAssignSelect').addEventListener('change', e=>{ onAssignmentSelect(e.target.value); });
 document.getElementById('mdvrImeiInput').addEventListener('input', e=>{ state.mdvrImei = e.target.value; updatePreview(); updateMdvrImeiWarning(e.target.value); });
 document.getElementById('mdvrImeiInput').addEventListener('blur', e=>{ autofillMdvrModel(e.target.value); });
@@ -5918,7 +6114,7 @@ async function runTrackWriteBacks(){
 
   try{
     const moveRes = await pushMdvrMove();
-    if(moveRes){ results.mdvrMove = {ok:true}; suffix += ` · ย้าย MDVR ไป ${moveRes.toPlate} ✓`; }
+    if(moveRes){ results.mdvrMove = {ok:true}; suffix += moveRes.unassigned ? ` · ถอดเก็บ MDVR (Under Checking) ✓` : ` · ย้าย MDVR ไป ${moveRes.toPlate} ✓`; }
   }catch(e){
     console.error('[MDVR move]', e);
     results.mdvrMove = {ok:false, error: e.message};
