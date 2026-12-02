@@ -12,7 +12,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>Dashboard · SONGDEE GPS</title>
-<meta name="app-version" content="1.50.1">
+<meta name="app-version" content="1.51.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -476,6 +476,7 @@
   .name-map-row button{background:none; border:1px solid var(--line); color:var(--danger);}
   .name-map-row button:hover{background:rgba(220,38,38,.08); border-color:var(--danger);}
   .name-map-add{display:grid; grid-template-columns:1fr 1fr auto; gap:8px; margin-top:6px;}
+  .name-map-search{width:100%; margin-top:8px; box-sizing:border-box; background:var(--bg-input); border-radius:var(--r-sm); box-shadow:inset 0 1px 2px rgba(0,0,0,.25);}
   .name-map-add input, .name-map-add select{background:var(--bg-input); border-radius:var(--r-sm); box-shadow:inset 0 1px 2px rgba(0,0,0,.25);}
   .name-map-add button{background:linear-gradient(135deg, var(--accent-2), #2bc386); border:none; color:#06251a; font-weight:700;}
   .name-map-add button:hover{filter:brightness(1.08);}
@@ -743,6 +744,7 @@
       ถ้าการ์ดนั้นก็ไม่ได้ตั้งไว้ ค่อยใช้ชื่อ catalog ดิบๆ — ตั้งที่นี่เฉพาะตัวที่อยากให้ LINE ใช้ชื่อต่างจากชีต
     </div>
     <div id="equipmentLineNameMapRows"></div>
+    <input type="text" class="name-map-search" id="equipmentLineNameMapSearch" placeholder="🔍 ค้นหาอุปกรณ์ (พิมพ์บางส่วนของชื่อ)" autocomplete="off" oninput="renderEquipmentLineNameMapOptions(true)">
     <div class="name-map-add">
       <select id="equipmentLineNameMapNewItem" onchange="updateEquipmentLineNameMapPreview()"><option value="">-- เลือกอุปกรณ์ --</option></select>
       <input type="text" id="equipmentLineNameMapNewReal" placeholder="ชื่อที่จะลง LINE" oninput="updateEquipmentLineNameMapPreview()">
@@ -762,6 +764,7 @@
       (ไม่กระทบคอลัมน์ Yes/No เช่น Motor/Buzzer — คอลัมน์พวกนั้นลง "Yes" เสมอไม่ว่าจะตั้งชื่อไว้หรือไม่)
     </div>
     <div id="equipmentSheetNameMapRows"></div>
+    <input type="text" class="name-map-search" id="equipmentSheetNameMapSearch" placeholder="🔍 ค้นหาอุปกรณ์ (พิมพ์บางส่วนของชื่อ)" autocomplete="off" oninput="renderEquipmentSheetNameMapOptions(true)">
     <div class="name-map-add">
       <select id="equipmentSheetNameMapNewItem" onchange="updateEquipmentSheetNameMapPreview()"><option value="">-- เลือกอุปกรณ์ --</option></select>
       <input type="text" id="equipmentSheetNameMapNewReal" placeholder="ชื่อจริงที่จะลงชีต" oninput="updateEquipmentSheetNameMapPreview()">
@@ -1356,6 +1359,77 @@ let equipmentCatalogCats = []; // [{cat, items}] จาก sd_cats — เก็
 let equipmentLineNameMap = {};
 let equipmentSheetNameMap = {};
 
+// รายชื่อให้ครบทุกชื่อที่ฟอร์มเลือกได้ (ผู้ใช้ขอ 2026-12-02) — เดิมมีแค่ catalog (sd_cats) ขาดของนอกหมวดใน
+// Stock (มีสต็อกแต่ไม่อยู่ในหมวด) และรุ่นกล้องที่ฟอร์มมีให้เลือกเอง (MDVR_CAMERA_MODELS ใน form.html — ต้องตรงกัน)
+const NAME_MAP_CAMERA_MODELS = [
+  "v16", "V26", "v30", "v30/IR", "v38", "v39", "Momenta",
+  "DOME CP WHITE", "DOME CP WHITE/IR", "DOME CP BLACK/IR", "DOME CP/IR",
+  "DOME CP BLACK", "DOME CP BLACK/MIC", "DOME CP BLACK/MIC/IR",
+  "DOME CP OUTDOOR", "Dome CP Outdoor (แบบมีขา)", "AI Box DMS", "AI Box ADAS",
+  "IP Camera", "IP Camera (2022)", "IP V30", "IP OUTDOOR", "Dahua 1080P",
+  "Splitter", "OUTDOOR 1080P", "ACP104CX-155(Reverse)", "Trailer", "AVS-D1",
+  "CP OUTDOOR (2023)", "ADAS", "DMS", "Mdvr 2ch (Splitter)", "MDVR4CH DTC",
+  "IP Camera V.9 (2023)", "Reverse (test)", "CP OUTDOOR V2 (2023)",
+  "IP Camera V.30 (2024)", "Care drive", "Reverse Small", "Reverse 608IR",
+  "BSD", "DMS C29N", "IP V26", "DVS", "Camera 360", "F6N (Splitter)",
+  "AI Box ADAS + DOME CP BLACK ตัด IR", "V.62", "CPM / B",
+];
+let equipmentExtraNames = []; // ของนอกหมวดจาก Stock (คีย์ใน sd:stock:<สาขา> ที่ไม่อยู่ใน sd_cats และไม่ได้ซ่อนไว้)
+async function loadEquipmentExtraNames(){
+  try{
+    equipmentExtraNames = await lsCached('qc_equipment_extra_v1', 24*60*60*1000, async ()=>{
+      const names = new Set();
+      for(const b of ['BKK','RY','SR','LD']){
+        try{
+          const snap = await _db.collection('sd').doc('sd_stock_' + b).get();
+          if(snap.exists) Object.keys(JSON.parse(snap.data().v || '{}')).forEach(n=> n && names.add(n.trim()));
+        }catch(e){}
+      }
+      let hidden = [];
+      try{ const h = await _db.collection('sd').doc('sd_uncatHidden').get(); hidden = h.exists ? JSON.parse(h.data().v || '[]') : []; }catch(e){}
+      hidden.forEach(n=> names.delete(n));
+      return [...names];
+    });
+  }catch(e){ console.error('[Equipment extra names]', e); equipmentExtraNames = []; }
+  renderEquipmentLineNameMapOptions();
+  renderEquipmentSheetNameMapOptions();
+}
+// กลุ่มตัวเลือก (หมวดจาก catalog + กล้องในฟอร์ม + ของนอกหมวด) กรองด้วยคำค้น ไม่รวมชื่อที่ตั้งไว้แล้วใน map
+function equipmentNameOptionGroups(map, query){
+  const q = String(query || '').trim().toLowerCase();
+  const seen = new Set();
+  const groups = [];
+  const take = (label, list)=>{
+    const items = [...new Set((list || []).filter(Boolean).map(n=> String(n).trim()))]
+      .filter(n=> n && !seen.has(n) && !(n in map) && (!q || n.toLowerCase().includes(q)));
+    items.forEach(n=> seen.add(n));
+    if(items.length) groups.push({ label, items });
+  };
+  const all = new Set();
+  equipmentCatalogCats.forEach(c=> (Array.isArray(c.items) ? c.items : []).forEach(n=> n && all.add(String(n).trim())));
+  equipmentCatalogCats.forEach(c=> take(c.cat || '', Array.isArray(c.items) ? c.items : []));
+  take('กล้อง (รุ่นในฟอร์ม QC)', NAME_MAP_CAMERA_MODELS.filter(n=> !all.has(n)));
+  take('ของนอกหมวด (จาก Stock)', equipmentExtraNames.filter(n=> !all.has(n)).sort((a,b)=>a.localeCompare(b)));
+  return groups;
+}
+function fillEquipmentNameSelect(sel, map, query, pickFirst){
+  const current = sel.value;
+  sel.innerHTML = '';
+  const groups = equipmentNameOptionGroups(map, query);
+  const count = groups.reduce((a,g)=> a + g.items.length, 0);
+  const head = document.createElement('option');
+  head.value = ''; head.textContent = query ? (count ? `-- พบ ${count} รายการ --` : '-- ไม่พบชื่อที่ค้นหา --') : '-- เลือกอุปกรณ์ --';
+  sel.appendChild(head);
+  groups.forEach(g=>{
+    const og = document.createElement('optgroup');
+    og.label = g.label;
+    g.items.forEach(n=>{ const o = document.createElement('option'); o.value = n; o.textContent = n; og.appendChild(o); });
+    sel.appendChild(og);
+  });
+  if([...sel.options].some(o=> o.value && o.value === current)) sel.value = current;
+  else if(pickFirst && query && count) sel.value = groups[0].items[0];
+}
+
 async function loadEquipmentCatalog(){
   try{
     // เปลี่ยนไม่บ่อย (เหมือน sd_tech/assignments ด้านบน) — cache ไว้ 24 ชม. แทนอ่านทุกครั้งที่เปิดหน้า
@@ -1370,6 +1444,7 @@ async function loadEquipmentCatalog(){
   }
   renderEquipmentLineNameMapOptions();
   renderEquipmentSheetNameMapOptions();
+  loadEquipmentExtraNames();
 }
 
 async function loadEquipmentLineNameMap(){
@@ -1398,24 +1473,12 @@ async function persistEquipmentLineNameMap(){
   }
 }
 
-function renderEquipmentLineNameMapOptions(){
+function renderEquipmentLineNameMapOptions(fromSearch){
   const sel = document.getElementById('equipmentLineNameMapNewItem');
   if(!sel) return;
-  const current = sel.value;
-  sel.innerHTML = '<option value="">-- เลือกอุปกรณ์ --</option>';
-  equipmentCatalogCats.forEach(c=>{
-    const items = (Array.isArray(c.items) ? c.items : []).filter(n=> n && !(n in equipmentLineNameMap));
-    if(!items.length) return;
-    const og = document.createElement('optgroup');
-    og.label = c.cat || '';
-    items.forEach(n=>{
-      const o = document.createElement('option');
-      o.value = n; o.textContent = n;
-      og.appendChild(o);
-    });
-    sel.appendChild(og);
-  });
-  if([...sel.options].some(o=> o.value === current)) sel.value = current;
+  const q = (document.getElementById('equipmentLineNameMapSearch') || {}).value || '';
+  fillEquipmentNameSelect(sel, equipmentLineNameMap, q, !!fromSearch);
+  if(fromSearch && typeof updateEquipmentLineNameMapPreview === 'function') updateEquipmentLineNameMapPreview();
 }
 
 function renderEquipmentLineNameMapEditor(){
@@ -1494,24 +1557,12 @@ async function persistEquipmentSheetNameMap(){
   }
 }
 
-function renderEquipmentSheetNameMapOptions(){
+function renderEquipmentSheetNameMapOptions(fromSearch){
   const sel = document.getElementById('equipmentSheetNameMapNewItem');
   if(!sel) return;
-  const current = sel.value;
-  sel.innerHTML = '<option value="">-- เลือกอุปกรณ์ --</option>';
-  equipmentCatalogCats.forEach(c=>{
-    const items = (Array.isArray(c.items) ? c.items : []).filter(n=> n && !(n in equipmentSheetNameMap));
-    if(!items.length) return;
-    const og = document.createElement('optgroup');
-    og.label = c.cat || '';
-    items.forEach(n=>{
-      const o = document.createElement('option');
-      o.value = n; o.textContent = n;
-      og.appendChild(o);
-    });
-    sel.appendChild(og);
-  });
-  if([...sel.options].some(o=> o.value === current)) sel.value = current;
+  const q = (document.getElementById('equipmentSheetNameMapSearch') || {}).value || '';
+  fillEquipmentNameSelect(sel, equipmentSheetNameMap, q, !!fromSearch);
+  if(fromSearch && typeof updateEquipmentSheetNameMapPreview === 'function') updateEquipmentSheetNameMapPreview();
 }
 
 function renderEquipmentSheetNameMapEditor(){
