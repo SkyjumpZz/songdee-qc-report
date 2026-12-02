@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.155.0">
+<meta name="app-version" content="1.156.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -2014,10 +2014,11 @@ function applyMoveAct(item, act, ch){
   const sn = (type && type !== 'mdvr' && deviceLookup[type] && deviceLookup[type].sn) || '';
   const isPhone = item.column === PHONE_NO_COLUMN;
   // ถอดเก็บ: SN เดิมไปทาง /device-swap ฝั่งถอด (Under Checking) · ย้าย: SN เดิมไปติดทะเบียนใหม่แทน
-  state.fixes.push({...blank, section:'remove', auto:label, oldModel:label, oldSN: act === 'rm' ? sn : '', oldPhoneNo: isPhone ? (item.value || '') : ''});
+  const autoPlate = (state.plate || '').trim();
+  state.fixes.push({...blank, section:'remove', auto:label, autoPlate, oldModel:label, oldSN: act === 'rm' ? sn : '', oldPhoneNo: isPhone ? (item.value || '') : ''});
   if(act === 'mv'){
     const isCh = /^Ch[1-9]$/.test(item.column);
-    state.fixes.push({...blank, section:'install', auto:label, product: moveProductName(item),
+    state.fixes.push({...blank, section:'install', auto:label, autoPlate, product: moveProductName(item),
       ch: isCh ? (ch || prevCh || item.column) : '', phoneNo: isPhone ? (item.value || '') : '', newSN: sn,
       targetColumn: item.column, targetValue: item.value || ''});
   }
@@ -2045,6 +2046,12 @@ function renderMoveSet(){
   if(t1) t1.textContent = on ? '① ถอด (เพิ่มเอง — ของที่ไม่อยู่ในรายการด้านบน)' : '① ถอด';
   if(t2) t2.textContent = on ? '② ติดตั้ง (เพิ่มเอง — ของใหม่ที่ติดคันใหม่)' : '② ติดตั้ง';
   if(!on) return;
+  // เปลี่ยนทะเบียนเก่าแล้ว — ของที่เลือกไว้จากทะเบียนก่อนหน้าต้องไม่ค้าง (เดิมค้างอยู่ในข้อความ LINE/การเขียนชีต
+  // ทั้งที่ไม่โชว์ในแผง ทำให้ขึ้นของ 2 คันปนกัน)
+  const curPlate = (state.plate || '').trim().replace(/[\s.\-]/g, '').toLowerCase();
+  const before = state.fixes.length;
+  state.fixes = state.fixes.filter(r=> !(r.auto && r.autoPlate !== undefined && String(r.autoPlate).trim().replace(/[\s.\-]/g, '').toLowerCase() !== curPlate));
+  if(state.fixes.length !== before) setTimeout(updatePreview, 0);
   const esc = v=> String(v == null ? '' : v).replace(/[&<>"']/g, c=> ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   document.getElementById('moveSetPlates').innerHTML =
     `<span>${esc(state.plate || 'ทะเบียนเก่า')}</span><i>→</i><span>${esc(state.newPlate || 'ทะเบียนใหม่')}</span>`;
@@ -2740,6 +2747,8 @@ async function loadEquipmentSheetNameMap(){
 // ตั้งไว้ ใช้ชื่อจากการ์ด "ชื่ออุปกรณ์ที่เขียนลง Track (ชีต)" แทน (ตามที่ขอ "ชื่อพวกนี้เอา
 // เวลาลง Line ด้วย" — ไม่ต้องตั้งซ้ำสองการ์ด) ไม่มีทั้งคู่ค่อยใช้ชื่อ catalog ดิบ
 // ฝั่งเขียนชีต (sheetValueForColumn()) ยังดูแค่ equipmentSheetNameMap เหมือนเดิม
+// ป้ายจากประวัติทะเบียน "มอเตอร์สั่น: มีอุปกรณ์" → "มอเตอร์สั่น" ในข้อความ LINE (ผู้ใช้ขอ 2026-12-02)
+function stripHasEquipment(label){ return String(label || '').replace(/\s*:\s*มีอุปกรณ์\s*$/, ''); }
 function equipmentLineName(product){
   return (product && (equipmentLineNameMap[product] || equipmentSheetNameMap[product])) || product;
 }
@@ -5134,7 +5143,7 @@ function fixLine(row){
     if(row.section !== 'install') return null;
     const ch = rowChannel(row);
     const chMove = /^Ch[1-9]$/.test(row.targetColumn || '') && ch && ch !== row.targetColumn ? ` (${row.targetColumn} → ${ch})` : '';
-    return `- 🚚 ย้ายไปคันใหม่: ${row.auto}${chMove}`;
+    return `- 🚚 ย้ายไปคันใหม่: ${stripHasEquipment(row.auto)}${chMove}`;
   }
   // ชื่อ catalog ดิบของจริง (ไม่ผ่าน equipmentLineNameMap) — "อื่นๆ (พิมพ์เอง)" เป็น
   // ชื่อที่ช่างพิมพ์เองอยู่แล้ว ไม่ต้องแมปซ้ำ (ไม่มีทางอยู่ใน map อยู่แล้วเพราะไม่ใช่
@@ -5148,7 +5157,7 @@ function fixLine(row){
   // อุปกรณ์เดิมที่ถอดเลือกจาก catalog ของ Stock ได้แล้ว — ใช้ชื่อชุดเดียวกับฝั่งติดตั้ง
   // (ป้ายจากประวัติทะเบียน เช่น "Ch2: ..." ไม่อยู่ในแมป ได้ค่าเดิมกลับมาเอง)
   const oldName = tplHasOldModel(state.tpl)
-    ? (row.oldModel === "อื่นๆ (พิมพ์เอง)" ? (row.oldModelCustom || "") : equipmentLineName(row.oldModel))
+    ? (row.oldModel === "อื่นๆ (พิมพ์เอง)" ? (row.oldModelCustom || "") : stripHasEquipment(equipmentLineName(row.oldModel)))
     : "";
   // SN จริงไม่ต้องโชว์ในข้อความรายงานแล้ว (ตามที่ขอ "ไม่ต้องเอา EMEI ของกล้อง
   // จริงๆ มาใส่ก็ได้ ให้ใส่แค่ในระบบพอ") — row.newSN/row.oldSN ยังถูกส่งเข้า
