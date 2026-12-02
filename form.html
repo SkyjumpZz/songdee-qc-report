@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.154.0">
+<meta name="app-version" content="1.155.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -5873,6 +5873,12 @@ function buildLineCard(){
   };
 }
 
+// ต้องมีทะเบียนอย่างน้อย 1 ช่องทุกประเภทงาน (ผู้ใช้ขอ 2026-12-02): ทะเบียน/ทะเบียนเก่า, ทะเบียนหาง
+// หรือทะเบียนใหม่ (ถอดย้าย) — นับเฉพาะที่มีตัวเลข กันพิมพ์เว้นวรรค/"-"/"ไม่มี" ผ่าน
+function plateHasText(v){ return /\d/.test(String(v || '').trim()); }
+function hasAnyPlate(){
+  return plateHasText(state.plate) || plateHasText(state.trailerPlate) || (state.tpl === 'remove' && plateHasText(state.newPlate));
+}
 function getMissingFields(){
   const missing = [];
   if(!state.date) missing.push('วันที่');
@@ -5880,12 +5886,14 @@ function getMissingFields(){
   // แค่ทะเบียนหลัก หรือแค่ทะเบียนหางอย่างใดอย่างหนึ่งก็ส่งได้ ไม่บังคับทั้งคู่
   // (ทะเบียนหางไม่ได้ผูกกับ Sheet/ใบเบิกใดๆ อยู่แล้ว — ถ้าไม่กรอกทะเบียนหลัก
   // การเขียน Tracking sheet แค่ no-op เงียบๆ ไม่ error เพราะไม่รู้จะเขียนแถวไหน)
-  if(!state.plate && !(state.trailerPlate||'').trim()){
-    missing.push(state.tpl === 'remove' ? 'ทะเบียนเก่า' : 'ทะเบียน');
+  if(!hasAnyPlate()){
+    missing.push('ทะเบียน (ใส่อย่างน้อย 1 ทะเบียน)');
+  } else if(state.tpl === 'remove' && !plateHasText(state.plate) && !plateHasText(state.trailerPlate)){
+    missing.push('ทะเบียนเก่า');
   }
   // ถอดย้ายอุปกรณ์ + ย้ายข้ามคัน — บังคับทะเบียนใหม่เสมอ (ไม่ใช่แค่ตอนมี
   // รายการติดตั้งจริง) ตามที่ขอ ให้ระบุครบทั้งทะเบียนเก่า/ใหม่ทุกครั้ง
-  if(state.tpl === 'remove' && !(state.newPlate||'').trim()){
+  if(state.tpl === 'remove' && !plateHasText(state.newPlate)){
     missing.push('ทะเบียนใหม่');
   }
   STICKERS.forEach(s=>{
@@ -6288,6 +6296,8 @@ function untrackableFixRows(){
 }
 
 async function sendToLine(){
+  // ล็อกซ้ำตอนส่ง (ไม่พึ่งแค่ปุ่มที่ถูกปิด) — ไม่มีทะเบียนเลยห้ามส่งทุกประเภทงาน
+  if(!hasAnyPlate()){ showToast('ใส่ทะเบียนอย่างน้อย 1 ทะเบียนก่อนส่ง'); return; }
   const endpoint = LINE_ENDPOINT.trim();
   const sendBtn = document.getElementById('sendBtn');
   let sentSuccessfully = false;
