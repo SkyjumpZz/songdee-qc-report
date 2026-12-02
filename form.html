@@ -6465,7 +6465,7 @@ async function sendToLine(){
     if(failedPhotos) photoSuffix += ` (แนบรูปไม่สำเร็จ ${failedPhotos} รูป)`;
 
     const text = buildMessage();
-    // ส่งซ้ำ → ตอบกลับ (อ้างอิง) ข้อความเดิมในกลุ่ม LINE เดิม (ผู้ใช้ขอ 2026-12-02) — quoteToken ของการส่งครั้งก่อน
+    // ส่งซ้ำ → ตอบกลับ (อ้างอิง) ข้อความเดิมในกลุ่ม LINE เดิม (ผู้ใช้ขอ 2026-12-02) — quoteToken ของการส่งครั้งล่าสุด
     // เก็บไว้ในรายงาน (lineQuoteTokens: กลุ่ม → token) อ่านก่อน saveReportReliably() แทน originalReportDoc
     const prevQuoteTokens = (isResendOfExistingReport && originalReportDoc && originalReportDoc.lineQuoteTokens) || {};
 
@@ -6547,9 +6547,9 @@ async function sendToLine(){
           return { ok: res.ok, status: res.status, groupKey: groupId || 'main', quoteToken: data.quoteToken || '' };
         }).catch(()=> ({ ok:false, status:0 }))
       ));
-      // token ของข้อความแรก (ส่งครั้งแรก) ใช้ตอบกลับตอนส่งซ้ำ — ส่งซ้ำแล้วยังอ้างอิงข้อความแรกเดิม ไม่เลื่อนไปข้อความล่าสุด
+      // token ของข้อความล่าสุดที่ส่งในแต่ละกลุ่ม (ผู้ใช้ขอ 2026-12-02) — ส่งซ้ำครั้งถัดไปตอบกลับข้อความล่าสุดนี้
       const lineQuoteTokens = { ...prevQuoteTokens };
-      pushResults.forEach(r=>{ if(r.ok && r.quoteToken && !lineQuoteTokens[r.groupKey]) lineQuoteTokens[r.groupKey] = r.quoteToken; });
+      pushResults.forEach(r=>{ if(r.ok && r.quoteToken) lineQuoteTokens[r.groupKey] = r.quoteToken; });
       const okCount = pushResults.filter(r=> r.ok).length;
       const res = { ok: okCount === destinations.length, status: pushResults.find(r=> !r.ok)?.status || 200 };
       if(res.ok){
