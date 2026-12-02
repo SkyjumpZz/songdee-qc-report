@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.152.0">
+<meta name="app-version" content="1.153.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -1931,6 +1931,33 @@ async function pushMdvrUnitSwaps(){
 // แทน /mdvr-install ให้ย้ายข้อมูลรถ (กล้อง/เบอร์/อุปกรณ์) จากแถวเครื่องเก่าไปแถว
 // เครื่องใหม่และล้างแถวเก่าให้ครบ เหมือนตอนกรอกเป็นแถว "เปลี่ยน" (เคส (TO7)53-2257
 // 17/11/2026: ทางติดตั้งใหม่ไม่ล้างแถวเก่า ทะเบียนเลยค้าง 2 แถว)
+// ถอดย้ายคันที่ย้ายตัว MDVR ไปด้วย (แถว "① ถอด" เลือก Device type จากประวัติทะเบียนเก่า + มีทะเบียนใหม่)
+// → ย้ายแถวเครื่อง (IMEI) ใน MDVR Tracking ไปเป็นทะเบียนใหม่ทั้งแถว (/mdvr-move) ก่อนขั้นอื่น
+// เดิมแค่ล้างข้อความ "Device type" บนคันเก่า เครื่องยังผูกทะเบียนเก่า และทุกอย่างของคันใหม่เขียนไม่ลง
+const MDVR_MOVE_ENDPOINT = 'https://songdee-vehicle-lookup.songdeegps.workers.dev/mdvr-move';
+function removeMovesMdvr(){
+  if(state.tpl !== 'remove' || !(state.newPlate || '').trim()) return false;
+  return state.fixes.some(r=>{
+    if(!r || r.section === 'edit' || !r.oldModel) return false;
+    const src = vehicleOldModels.find(m=> m.label === r.oldModel);
+    return src ? src.column === 'Device type' : deviceTypeForProduct(r.oldModel) === 'mdvr';
+  });
+}
+// ทะเบียนที่ข้อมูลการติดตั้ง (เช็คลิสต์) ควรลง — ถอดย้ายคันคือคันใหม่เสมอ
+function trackInstallPlate(){
+  return state.tpl === 'remove' ? (state.newPlate || '').trim() : (state.plate || '').trim();
+}
+async function pushMdvrMove(){
+  if(!removeMovesMdvr()) return null;
+  const res = await authFetch(MDVR_MOVE_ENDPOINT, {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ fromPlate: (state.plate || '').trim(), toPlate: state.newPlate.trim(), customer: state.customer || '', fleet: state.fleet || '', date: state.date || '', technician: onSiteTechName(), technicianRaw: onSiteTechNameRaw() })
+  });
+  const data = await res.json();
+  if(!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
 function reportRemovesMdvr(){
   return state.fixes.some(r=> r.section === 'remove' && deviceTypeForProduct(r.oldModel) === 'mdvr');
 }
@@ -1979,7 +2006,7 @@ async function pushMdvrFixInstalls(){
 // เปลี่ยน/ติดตั้งเครื่อง MDVR เอง จึงหาแถวด้วยทะเบียนตรงๆ (ต้องมีแถวอยู่แล้ว —
 // รันหลัง pushMdvrInstall()/pushMdvrUnitSwaps() เสมอ เผื่อทะเบียนเพิ่งย้ายแถว)
 async function pushMdvrChecklist(){
-  const plate = (state.plate || '').trim();
+  const plate = trackInstallPlate(); // ถอดย้ายคัน: ลงคันใหม่ (เดิมลงทะเบียนเก่า)
   if(!plate) return null;
   const steelbox = state.checklist && state.checklist.steelbox;
   const db9 = state.checklist && state.checklist.db9;
@@ -5270,11 +5297,17 @@ async function pushSheetUpdates(){
 function buildSheetClears(){
   const clears = [];
   if(state.tpl === 'remove'){
+    // MDVR ย้ายไปด้วย: แถวเครื่องกลายเป็นทะเบียนใหม่แล้ว (pushMdvrMove) — ล้างบนแถวนั้นเฉพาะของที่ถอด
+    // แล้วไม่ได้ติดกลับ (คอลัมน์ที่ฝั่ง "② ติดตั้ง" เขียนใหม่ไม่ล้าง) และไม่ล้าง "Device type" (ตัวเครื่องย้ายไปด้วย)
+    const moved = removeMovesMdvr();
+    const plate = moved ? state.newPlate.trim() : (state.plate || '').trim();
+    const rewritten = moved ? new Set(buildSheetUpdates().map(u=> u.column)) : new Set();
     state.fixes.forEach(row=>{
       if(row.section === 'edit') return;
       const src = vehicleOldModels.find(m=> m.label === row.oldModel);
       if(!src) return;
-      clears.push({ column: src.column });
+      if(src.column === 'Device type' || rewritten.has(src.column)) return;
+      clears.push({ column: src.column, plate });
     });
     return clears;
   }
@@ -5307,7 +5340,7 @@ async function pushMdvrClears(){
     const res = await authFetch('https://songdee-vehicle-lookup.songdeegps.workers.dev/mdvr-clear', {
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ plate, column: c.column, date: dateStr, technician: onSiteTechName(), technicianRaw: onSiteTechNameRaw() })
+      body: JSON.stringify({ plate: c.plate || plate, column: c.column, date: dateStr, technician: onSiteTechName(), technicianRaw: onSiteTechNameRaw() })
     });
     const data = await res.json();
     if(!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
@@ -5882,6 +5915,15 @@ async function findRecentDuplicateReport(){
 async function runTrackWriteBacks(){
   const results = {};
   let suffix = '';
+
+  try{
+    const moveRes = await pushMdvrMove();
+    if(moveRes){ results.mdvrMove = {ok:true}; suffix += ` · ย้าย MDVR ไป ${moveRes.toPlate} ✓`; }
+  }catch(e){
+    console.error('[MDVR move]', e);
+    results.mdvrMove = {ok:false, error: e.message};
+    suffix += ` (ย้าย MDVR ไปทะเบียนใหม่ไม่สำเร็จ: ${e.message})`;
+  }
 
   try{
     const mdvrRes = await pushMdvrInstall();

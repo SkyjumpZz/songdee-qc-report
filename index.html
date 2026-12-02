@@ -12,7 +12,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>Dashboard · SONGDEE GPS</title>
-<meta name="app-version" content="1.50.0">
+<meta name="app-version" content="1.50.1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -2271,9 +2271,9 @@ function trackStatusSummary(doc){
   if(!tr){
     return { trackLine: 'ไม่มีข้อมูล (รายงานนี้ยังไม่เคยบันทึกสถานะ track)', trackClass: '', issueLine: null, issueClass: '' };
   }
-  const relevantKeys = ['mdvrInstall', 'mdvrUnitSwap', 'mdvrFixInstall', 'mdvrChecklist', 'sheetUpdates', 'mdvrClears', 'deviceSwaps', 'issueReopen'];
+  const relevantKeys = ['mdvrMove', 'mdvrInstall', 'mdvrUnitSwap', 'mdvrFixInstall', 'mdvrChecklist', 'sheetUpdates', 'mdvrClears', 'deviceSwaps', 'issueReopen'];
   // ชื่อแต่ละขั้นตอน — ใช้บอกว่า "ไม่สำเร็จ" ตรงไหน เพราะอะไร (ข้อความ error จากฟอร์ม/worker ที่เก็บไว้ใน trackResults)
-  const TRACK_STEP_LABELS = { mdvrInstall:'อัปเดตเครื่อง MDVR', mdvrUnitSwap:'เปลี่ยน MDVR', mdvrFixInstall:'ติดตั้ง MDVR ใหม่', mdvrChecklist:'เช็คลิสต์ MDVR',
+  const TRACK_STEP_LABELS = { mdvrMove:'ย้าย MDVR ไปทะเบียนใหม่', mdvrInstall:'อัปเดตเครื่อง MDVR', mdvrUnitSwap:'เปลี่ยน MDVR', mdvrFixInstall:'ติดตั้ง MDVR ใหม่', mdvrChecklist:'เช็คลิสต์ MDVR',
     sheetUpdates:'อัปเดตชีต (ช่องกล้อง/SIM)', mdvrClears:'ถอด + บันทึก', deviceSwaps:'Ai Box / ADAS / DMS', issueReopen:'เปิด Issue คืน' };
   let anyRan = false, anyFail = false;
   relevantKeys.forEach(k=>{
