@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.158.0">
+<meta name="app-version" content="1.159.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -2749,6 +2749,17 @@ async function loadEquipmentSheetNameMap(){
 // ฝั่งเขียนชีต (sheetValueForColumn()) ยังดูแค่ equipmentSheetNameMap เหมือนเดิม
 // ป้ายจากประวัติทะเบียน "มอเตอร์สั่น: มีอุปกรณ์" → "มอเตอร์สั่น" ในข้อความ LINE (ผู้ใช้ขอ 2026-12-02)
 function stripHasEquipment(label){ return String(label || '').replace(/\s*:\s*มีอุปกรณ์\s*$/, ''); }
+// ป้ายจากประวัติทะเบียน (Tracking) "คอลัมน์: ค่า" → ชื่อใน LINE ตามที่ Super admin ตั้งไว้ในการ์ด "ชื่อที่ลง LINE"
+// (ผู้ใช้ขอ 2026-12-02 — เช่น "Panic: มีอุปกรณ์" เดิมขึ้น "Panic" ตั้งชื่อเองไม่ได้)
+// ตั้งไว้ทั้งป้ายเต็ม → ใช้เลย · "X: มีอุปกรณ์" → ชื่อของ X · "X: ค่า" → ชื่อของ X: ชื่อของค่า
+function historyLineName(label){
+  const raw = String(label || '');
+  if(equipmentLineNameMap[raw]) return equipmentLineNameMap[raw];
+  const m = /^(.+?)\s*:\s*(.+)$/.exec(raw);
+  if(!m) return equipmentLineName(raw);
+  if(/^มีอุปกรณ์$/.test(m[2].trim())) return equipmentLineName(m[1].trim());
+  return `${equipmentLineName(m[1].trim())}: ${equipmentLineName(m[2].trim())}`;
+}
 function equipmentLineName(product){
   return (product && (equipmentLineNameMap[product] || equipmentSheetNameMap[product])) || product;
 }
@@ -5159,7 +5170,7 @@ function fixLine(row){
     if(row.section !== 'install') return null;
     const ch = rowChannel(row);
     const chMove = /^Ch[1-9]$/.test(row.targetColumn || '') && ch && ch !== row.targetColumn ? ` (${row.targetColumn} → ${ch})` : '';
-    return `- 🚚 ย้ายไปคันใหม่: ${stripHasEquipment(row.auto)}${chMove}`;
+    return `- 🚚 ย้ายไปคันใหม่: ${moveLineName(row.auto)}${chMove}`;
   }
   // ชื่อ catalog ดิบของจริง (ไม่ผ่าน equipmentLineNameMap) — "อื่นๆ (พิมพ์เอง)" เป็น
   // ชื่อที่ช่างพิมพ์เองอยู่แล้ว ไม่ต้องแมปซ้ำ (ไม่มีทางอยู่ใน map อยู่แล้วเพราะไม่ใช่
@@ -5173,7 +5184,7 @@ function fixLine(row){
   // อุปกรณ์เดิมที่ถอดเลือกจาก catalog ของ Stock ได้แล้ว — ใช้ชื่อชุดเดียวกับฝั่งติดตั้ง
   // (ป้ายจากประวัติทะเบียน เช่น "Ch2: ..." ไม่อยู่ในแมป ได้ค่าเดิมกลับมาเอง)
   const oldName = tplHasOldModel(state.tpl)
-    ? (row.oldModel === "อื่นๆ (พิมพ์เอง)" ? (row.oldModelCustom || "") : stripHasEquipment(equipmentLineName(row.oldModel)))
+    ? (row.oldModel === "อื่นๆ (พิมพ์เอง)" ? (row.oldModelCustom || "") : moveLineName(row.oldModel))
     : "";
   // SN จริงไม่ต้องโชว์ในข้อความรายงานแล้ว (ตามที่ขอ "ไม่ต้องเอา EMEI ของกล้อง
   // จริงๆ มาใส่ก็ได้ ให้ใส่แค่ในระบบพอ") — row.newSN/row.oldSN ยังถูกส่งเข้า
@@ -5730,7 +5741,7 @@ function buildUpgradeFixSections(){
 
 // ถอดย้ายคัน: ข้อความ LINE แยกหัวข้อ "ถอด" (ด้านบน) กับ "ติดตั้ง" (ผู้ใช้ขอ 2026-12-02)
 // ของที่เลือก "ย้ายไปคันใหม่" อยู่ทั้งสองหัวข้อ — ถอดจากคันเก่า / ติดตั้งคันใหม่ (พร้อม CH ปลายทาง)
-function moveLineName(label){ return stripHasEquipment(label).replace(/^Device type:\s*/, "MDVR "); }
+function moveLineName(label){ return /^Device type:/.test(String(label || '')) ? String(label).replace(/^Device type:\s*/, "MDVR ") : historyLineName(label); }
 function buildRemoveFixSections(){
   const removeLines = [], installLines = [], editLines = [];
   state.fixes.forEach(row=>{
@@ -5740,7 +5751,7 @@ function buildRemoveFixSections(){
       if(row.section === 'install'){
         const ch = rowChannel(row);
         const isCh = /^Ch[1-9]$/.test(row.targetColumn || '');
-        installLines.push(isCh ? `- ติดตั้ง ${row.targetValue || stripHasEquipment(row.auto)} (${ch || row.targetColumn})` : `- ติดตั้ง ${moveLineName(row.auto)}`);
+        installLines.push(isCh ? `- ติดตั้ง ${row.targetValue ? equipmentLineName(row.targetValue) : moveLineName(row.auto)} (${ch || row.targetColumn})` : `- ติดตั้ง ${moveLineName(row.auto)}`);
         return;
       }
     }

@@ -12,7 +12,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>Dashboard · SONGDEE GPS</title>
-<meta name="app-version" content="1.52.0">
+<meta name="app-version" content="1.53.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -1392,6 +1392,10 @@ const NAME_MAP_CAMERA_MODELS = [
   "BSD", "DMS C29N", "IP V26", "DVS", "Camera 360", "F6N (Splitter)",
   "AI Box ADAS + DOME CP BLACK ตัด IR", "V.62", "CPM / B",
 ];
+// ชื่อที่ฟอร์มแสดงจากประวัติทะเบียน (ป้าย "คอลัมน์: มีอุปกรณ์" → ชื่อคอลัมน์) — ตรงกับ EQUIPMENT_COLUMNS / COLUMN_DISPLAY_NAME
+// ใน songdee-vehicle-lookup (ไม่รวม Ch1–Ch9 / ตัวบันทึก ที่ขึ้นเป็นชื่อรุ่นอยู่แล้ว)
+const NAME_MAP_TRACKING_COLUMNS = ["Panic", "มอเตอร์สั่น", "Buzzer", "Mic", "LED switch", "Rear Sensor", "Front Sensor", "Sensor Display",
+  "Power Plug", "IP Resolution", "Fuel Sensor", "GPS", "Intercom", "เครื่องรูดบัตร", "Monitor", "Alarm Sound", "AI System", "ซิม (เบอร์โทร)", "Device type"];
 let equipmentExtraNames = []; // ของนอกหมวดจาก Stock (คีย์ใน sd:stock:<สาขา> ที่ไม่อยู่ใน sd_cats และไม่ได้ซ่อนไว้)
 async function loadEquipmentExtraNames(){
   try{
@@ -1429,6 +1433,8 @@ function equipmentNameOptionGroups(map, query){
   equipmentCatalogCats.forEach(c=> take(c.cat || '', Array.isArray(c.items) ? c.items : []));
   take('กล้อง (รุ่นในฟอร์ม QC)', NAME_MAP_CAMERA_MODELS.filter(n=> !all.has(n)));
   take('ของนอกหมวด (จาก Stock)', equipmentExtraNames.filter(n=> !all.has(n)).sort((a,b)=>a.localeCompare(b)));
+  // ชื่ออุปกรณ์จากประวัติทะเบียน (คอลัมน์ใน MDVR Tracking) — ฟอร์มใช้ตอนถอด/ย้ายของที่เลือกจากประวัติ เช่น "Panic", "มอเตอร์สั่น"
+  take('จากประวัติทะเบียน (คอลัมน์ Tracking)', NAME_MAP_TRACKING_COLUMNS.filter(n=> !all.has(n)));
   return groups;
 }
 function fillEquipmentNameSelect(sel, map, query, pickFirst){
