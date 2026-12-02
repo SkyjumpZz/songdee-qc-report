@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.156.0">
+<meta name="app-version" content="1.157.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -5712,6 +5712,37 @@ function buildUpgradeFixSections(){
   return { removeLines, installLines, editLines };
 }
 
+// ถอดย้ายคัน: ข้อความ LINE แยกหัวข้อ "ถอด" (ด้านบน) กับ "ติดตั้ง" (ผู้ใช้ขอ 2026-12-02)
+// ของที่เลือก "ย้ายไปคันใหม่" อยู่ทั้งสองหัวข้อ — ถอดจากคันเก่า / ติดตั้งคันใหม่ (พร้อม CH ปลายทาง)
+function moveLineName(label){ return stripHasEquipment(label).replace(/^Device type:\s*/, "MDVR "); }
+function buildRemoveFixSections(){
+  const removeLines = [], installLines = [], editLines = [];
+  state.fixes.forEach(row=>{
+    if(!row) return;
+    if(row.auto && moveActOf(row.auto) === 'mv'){
+      if(row.section === 'remove'){ removeLines.push(`- ถอด ${moveLineName(row.auto)}`); return; }
+      if(row.section === 'install'){
+        const ch = rowChannel(row);
+        const isCh = /^Ch[1-9]$/.test(row.targetColumn || '');
+        installLines.push(isCh ? `- ติดตั้ง ${row.targetValue || stripHasEquipment(row.auto)} (${ch || row.targetColumn})` : `- ติดตั้ง ${moveLineName(row.auto)}`);
+        return;
+      }
+    }
+    if(row.section === 'edit'){ const l = fixLine(row); if(l) editLines.push(l); return; }
+    const line = fixLine(row);
+    if(!line) return;
+    const hasOld = !!row.oldModel, hasNew = !!row.product;
+    if(hasOld && hasNew){
+      const [removeHalf, installHalf] = line.split('\n');
+      if(removeHalf) removeLines.push(removeHalf);
+      if(installHalf) installLines.push(installHalf);
+    } else if(hasOld) removeLines.push(line);
+    else if(hasNew) installLines.push(line);
+    else editLines.push(line);
+  });
+  return { removeLines, installLines, editLines };
+}
+
 function buildMessage(){
   const dateStr = state.date ? state.date.split('-').reverse().join('/') : '(ยังไม่ระบุวันที่)';
   const lines = [];
@@ -5739,10 +5770,13 @@ function buildMessage(){
     lines.push(...problemLines);
     lines.push('');
   }
-  if(isUpgradeLike(state.tpl)){
-    const { removeLines, installLines, editLines } = buildUpgradeFixSections();
-    if(removeLines.length){ lines.push(markRemoveHeader('ถอด')); lines.push(...removeLines.map(markRemoveLine)); lines.push(''); }
-    if(installLines.length){ lines.push('ติดตั้ง'); lines.push(...installLines.map(markInstallLine)); lines.push(''); }
+  if(isUpgradeLike(state.tpl) || state.tpl === 'remove'){
+    const isMove = state.tpl === 'remove';
+    const { removeLines, installLines, editLines } = isMove ? buildRemoveFixSections() : buildUpgradeFixSections();
+    const fromTag = isMove && (state.plate || '').trim() ? ` (จาก ${state.plate.trim()})` : '';
+    const toTag = isMove && (state.newPlate || '').trim() ? ` (${state.newPlate.trim()})` : '';
+    if(removeLines.length){ lines.push(markRemoveHeader('ถอด') + fromTag); lines.push(...removeLines.map(markRemoveLine)); lines.push(''); }
+    if(installLines.length){ lines.push('ติดตั้ง' + toTag); lines.push(...installLines.map(markInstallLine)); lines.push(''); }
     if(editLines.length){ lines.push('แก้ไข'); lines.push(...editLines); lines.push(''); }
   } else {
     const fixLines = state.fixes.map(markedFixLine).filter(Boolean);
@@ -5822,9 +5856,18 @@ function buildLineCard(){
   if(problemLines.length){
     sections.push({ heading:'❗ ปัญหา', lines: problemLines.map(l=>l.replace(/^- /,'• ')) });
   }
+  if(state.tpl === 'remove'){
+    // ถอดย้ายคัน: การ์ด LINE แยก ถอด (บน) / ติดตั้ง / แก้ไข เหมือนข้อความ
+    const { removeLines, installLines, editLines } = buildRemoveFixSections();
+    const bullet = l=> l.replace(/^- /,'• ');
+    if(removeLines.length) sections.push({ heading:`🔴 ถอด${(state.plate || '').trim() ? ' (จาก ' + state.plate.trim() + ')' : ''}`, lines: removeLines.map(bullet) });
+    if(installLines.length) sections.push({ heading:`🟢 ติดตั้ง${(state.newPlate || '').trim() ? ' (' + state.newPlate.trim() + ')' : ''}`, lines: installLines.map(bullet) });
+    if(editLines.length) sections.push({ heading:'🔧 แก้ไข', lines: editLines.map(bullet) });
+  } else {
   const fixLines = state.fixes.map(fixLine).filter(Boolean);
   if(fixLines.length){
     sections.push({ heading:'🔧 ' + (FIXES_CARD_LABEL[state.tpl] || 'แก้ไข'), lines: fixLines.map(l=>l.replace(/^- /,'• ')) });
+  }
   }
   sections.push({
     heading: '🔹 สติ๊กเกอร์ 3 จุด',
