@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.159.0">
+<meta name="app-version" content="1.160.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -497,6 +497,39 @@
   .btn-secondary:hover{border-color:var(--text-dim);}
   .btn-secondary:active{transform:scale(0.98);}
   .hint{font-size:11.5px; color:var(--text-faint); margin-top:8px; line-height:1.6;}
+  /* ฟอร์มแบ่ง 4 ขั้น (ผู้ใช้ขอ 2026-12-03 "ทำหน้าตาให้ดูง่ายกว่านี้") — แถบขั้นตอนติดใต้หัวเว็บ + หัวข้อขั้น
+     + การ์ดไม่บังคับพับไว้ + บรรทัด "ยังขาด" บนแถบส่งด้านล่าง ไม่เปลี่ยนช่องกรอก/การบันทึก/การ track ใดๆ */
+  .qc-steps{position:sticky; top:var(--hdr-h, 64px); z-index:9; display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px;
+    background:var(--bg-panel); border:1px solid var(--line-soft); border-radius:var(--r-md); padding:8px 10px; margin:0 0 4px; box-shadow:var(--shadow-sm);}
+  .qc-step{border:0; background:transparent; padding:2px; text-align:left; cursor:pointer; font-family:inherit; color:var(--text-dim); min-width:0;}
+  .qc-step .bar{height:5px; border-radius:3px; background:var(--line); overflow:hidden;}
+  .qc-step .bar i{display:block; height:100%; background:var(--accent-2); transition:width .25s ease;}
+  .qc-step b{display:block; font-size:11.5px; font-weight:600; margin-top:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .qc-step span{display:block; font-size:10.5px; color:var(--text-faint);}
+  .qc-step.cur b{color:var(--text);}
+  .qc-step.miss span{color:var(--danger);}
+  .qc-step.done span{color:var(--accent-2);}
+  .qc-step-head{display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; font-family:'Noto Sans Thai',sans-serif; font-weight:700; font-size:15px;
+    color:var(--text); margin:22px 4px 10px; scroll-margin-top:calc(var(--hdr-h, 64px) + 72px);}
+  .qc-step-head small{font-size:11.5px; font-weight:500; color:var(--text-faint);}
+  .qc-step-no{display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border-radius:50%;
+    background:var(--accent); color:#fff; font-size:12.5px; flex:none;}
+  .card-fold > .card-title{cursor:pointer; user-select:none;}
+  .card-fold.folded > *:not(.card-title){display:none !important;}
+  .card-fold.folded > .card-title{margin-bottom:0;}
+  .fold-hint{margin-left:auto; font-size:11.5px; font-weight:500; color:var(--text-faint);}
+  .fold-hint::after{content:' ▾';}
+  .card-fold:not(.folded) .fold-hint::after{content:' ▴';}
+  .action-missing{max-width:640px; margin:0 auto 6px; box-sizing:border-box; font-size:12px; font-weight:600; color:var(--danger); text-align:center; cursor:pointer;
+    background:var(--bg-panel); border:1px solid var(--line-soft); border-radius:var(--r-pill); padding:6px 12px; box-shadow:var(--shadow-sm);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  /* ประเภทงานบนมือถือ: ปุ่มเรียงเป็น 2–3 ต่อแถว อ่านง่ายกว่าบีบ 5 ปุ่มในแถวเดียว */
+  @media (max-width:560px){
+    .tpl-tabs{flex-wrap:wrap; border-radius:var(--r-md); gap:6px;}
+    .tpl-tabs button{flex:1 1 30%; border-radius:var(--r-sm); padding:10px 6px;}
+  }
+  .action-missing.ok{color:var(--accent-2); cursor:default;}
+  .action-missing:empty{display:none;}
   .missing-badge{
     font-size:11px; color:var(--danger); font-family:'IBM Plex Mono',monospace;
     margin-top:8px;
@@ -690,11 +723,15 @@
 
 <main class="app-hidden" id="appMain">
 
+  <nav class="qc-steps" id="qcSteps" aria-label="ขั้นตอนการกรอก"></nav>
+
   <div class="editing-banner app-hidden" id="editingBanner">
     <span id="editingBannerText"></span>
     <span class="logout" onclick="startNewReport()">ปิด</span>
   </div>
 
+
+  <div class="qc-step-head" id="qcStep1"><span class="qc-step-no">1</span>งานอะไร คันไหน<small>ประเภทงาน · ทะเบียน · ช่าง</small></div>
   <div class="card" id="tplCard">
     <div class="card-title"><span class="dot">🗂️</span>ประเภทงาน</div>
     <div class="tpl-tabs" id="tplTabs"></div>
@@ -757,40 +794,6 @@
     </div>
   </div>
 
-  <!-- MDVR position/จุดจั๊มไฟ/Province/Status DLT/TAP IO — ข้อมูลของทะเบียนนี้ใน
-       MDVR Tracking เอง ไม่ใช่อุปกรณ์ที่ "เปลี่ยน" ได้ เลยไม่ผ่านระบบรุ่นเก่าที่
-       เปลี่ยน เป็นช่องกรอกแยกต่างหาก ใช้ได้ทุกประเภทงาน (ไม่ใช่แค่ติดตั้งใหม่)
-       ไม่บังคับกรอก — ว่างไว้ก็ไม่เขียนทับของเดิมในชีต (ดู pushMdvrChecklist())
-       TAP IO เพิ่มมาทีหลัง (เดิมอยู่ในตัวเลือกอุปกรณ์แต่เป็นโน้ตสายไฟล้วนๆ ไม่ใช่
-       ชื่ออุปกรณ์ จับคู่กับ catalog ไม่ได้จริง — ดู worker.js's EQUIPMENT_COLUMNS) -->
-  <div class="card" id="mdvrAdminCard">
-    <div class="card-title"><span class="dot">🗂️</span>ข้อมูล MDVR Tracking เพิ่มเติม (ถ้ามี)</div>
-    <div class="row2">
-      <div>
-        <label>MDVR position</label>
-        <input type="text" id="mdvrPositionInput" placeholder="เช่น ใต้เบาะคนขับ" autocomplete="off">
-      </div>
-      <div>
-        <label>จุดจั๊มไฟ</label>
-        <input type="text" id="groundPointInput" placeholder="จุดจั๊มไฟ" autocomplete="off">
-      </div>
-    </div>
-    <div class="row2">
-      <div>
-        <label>Province</label>
-        <input type="text" id="provinceInput" placeholder="จังหวัดที่จดทะเบียน" autocomplete="off">
-      </div>
-      <div>
-        <label>Status DLT</label>
-        <input type="text" id="statusDltInput" placeholder="สถานะ DLT" autocomplete="off">
-      </div>
-    </div>
-    <div>
-      <label>หมายเหตุสาย IO (TAP IO)</label>
-      <textarea id="tapIoInput" rows="2" placeholder="เช่น IO2 = PTO"></textarea>
-    </div>
-  </div>
-
   <div class="card app-hidden" id="mdvrInstallCard">
     <div class="card-title"><span class="dot">📡</span>ข้อมูลเครื่อง MDVR</div>
     <div class="row2">
@@ -818,34 +821,8 @@
     </div>
   </div>
 
-  <div class="card app-hidden" id="installDetailCard">
-    <div class="card-title"><span class="dot">📍</span>ข้อมูลเพิ่มเติมการติดตั้ง</div>
-    <div class="row2">
-      <div class="suggest-field">
-        <label>จุดวาง MDVR</label>
-        <input type="text" id="installMdvrPlacementInput" placeholder="พิมพ์ หรือเลือกจากรายการ" autocomplete="off">
-        <div class="suggest-dropdown app-hidden" id="installMdvrPlacementSuggestions"></div>
-      </div>
-      <div class="suggest-field">
-        <label>จุดจ่ายไฟ</label>
-        <input type="text" id="installPowerSourceInput" placeholder="พิมพ์ หรือเลือกจากรายการ" autocomplete="off">
-        <div class="suggest-dropdown app-hidden" id="installPowerSourceSuggestions"></div>
-      </div>
-    </div>
-    <div class="row2">
-      <div class="suggest-field">
-        <label>จุดติดตั้งลำโพง</label>
-        <input type="text" id="installSpeakerPlacementInput" placeholder="พิมพ์ หรือเลือกจากรายการ" autocomplete="off">
-        <div class="suggest-dropdown app-hidden" id="installSpeakerPlacementSuggestions"></div>
-      </div>
-      <div class="suggest-field">
-        <label>จุดติดตั้งไมค์</label>
-        <input type="text" id="installMicPlacementInput" placeholder="พิมพ์ หรือเลือกจากรายการ" autocomplete="off">
-        <div class="suggest-dropdown app-hidden" id="installMicPlacementSuggestions"></div>
-      </div>
-    </div>
-  </div>
 
+  <div class="qc-step-head" id="qcStep2"><span class="qc-step-no">2</span>ทำอะไรไปบ้าง<small>ปัญหา · รายการที่ทำ</small></div>
   <div class="card" id="problemsCard">
     <div class="card-title"><span class="dot">⚠️</span>ปัญหา</div>
     <div class="stock-lock-banner app-hidden" id="issueBanner"></div>
@@ -900,6 +877,70 @@
     </div>
   </div>
 
+  <div class="card card-fold folded app-hidden" id="installDetailCard">
+    <div class="card-title" onclick="toggleCardFold(this)"><span class="dot">📍</span>ข้อมูลเพิ่มเติมการติดตั้ง<span class="fold-hint">ไม่บังคับ · แตะเพื่อเปิด</span></div>
+    <div class="row2">
+      <div class="suggest-field">
+        <label>จุดวาง MDVR</label>
+        <input type="text" id="installMdvrPlacementInput" placeholder="พิมพ์ หรือเลือกจากรายการ" autocomplete="off">
+        <div class="suggest-dropdown app-hidden" id="installMdvrPlacementSuggestions"></div>
+      </div>
+      <div class="suggest-field">
+        <label>จุดจ่ายไฟ</label>
+        <input type="text" id="installPowerSourceInput" placeholder="พิมพ์ หรือเลือกจากรายการ" autocomplete="off">
+        <div class="suggest-dropdown app-hidden" id="installPowerSourceSuggestions"></div>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="suggest-field">
+        <label>จุดติดตั้งลำโพง</label>
+        <input type="text" id="installSpeakerPlacementInput" placeholder="พิมพ์ หรือเลือกจากรายการ" autocomplete="off">
+        <div class="suggest-dropdown app-hidden" id="installSpeakerPlacementSuggestions"></div>
+      </div>
+      <div class="suggest-field">
+        <label>จุดติดตั้งไมค์</label>
+        <input type="text" id="installMicPlacementInput" placeholder="พิมพ์ หรือเลือกจากรายการ" autocomplete="off">
+        <div class="suggest-dropdown app-hidden" id="installMicPlacementSuggestions"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MDVR position/จุดจั๊มไฟ/Province/Status DLT/TAP IO — ข้อมูลของทะเบียนนี้ใน
+       MDVR Tracking เอง ไม่ใช่อุปกรณ์ที่ "เปลี่ยน" ได้ เลยไม่ผ่านระบบรุ่นเก่าที่
+       เปลี่ยน เป็นช่องกรอกแยกต่างหาก ใช้ได้ทุกประเภทงาน (ไม่ใช่แค่ติดตั้งใหม่)
+       ไม่บังคับกรอก — ว่างไว้ก็ไม่เขียนทับของเดิมในชีต (ดู pushMdvrChecklist())
+       TAP IO เพิ่มมาทีหลัง (เดิมอยู่ในตัวเลือกอุปกรณ์แต่เป็นโน้ตสายไฟล้วนๆ ไม่ใช่
+       ชื่ออุปกรณ์ จับคู่กับ catalog ไม่ได้จริง — ดู worker.js's EQUIPMENT_COLUMNS) -->
+  <div class="card card-fold folded" id="mdvrAdminCard">
+    <div class="card-title" onclick="toggleCardFold(this)"><span class="dot">🗂️</span>ข้อมูล MDVR Tracking เพิ่มเติม (ถ้ามี)<span class="fold-hint">ไม่บังคับ · แตะเพื่อเปิด</span></div>
+    <div class="row2">
+      <div>
+        <label>MDVR position</label>
+        <input type="text" id="mdvrPositionInput" placeholder="เช่น ใต้เบาะคนขับ" autocomplete="off">
+      </div>
+      <div>
+        <label>จุดจั๊มไฟ</label>
+        <input type="text" id="groundPointInput" placeholder="จุดจั๊มไฟ" autocomplete="off">
+      </div>
+    </div>
+    <div class="row2">
+      <div>
+        <label>Province</label>
+        <input type="text" id="provinceInput" placeholder="จังหวัดที่จดทะเบียน" autocomplete="off">
+      </div>
+      <div>
+        <label>Status DLT</label>
+        <input type="text" id="statusDltInput" placeholder="สถานะ DLT" autocomplete="off">
+      </div>
+    </div>
+    <div>
+      <label>หมายเหตุสาย IO (TAP IO)</label>
+      <textarea id="tapIoInput" rows="2" placeholder="เช่น IO2 = PTO"></textarea>
+    </div>
+  </div>
+
+
+  <div class="qc-step-head" id="qcStep3"><span class="qc-step-no">3</span>ตรวจสอบ<small>สติ๊กเกอร์ · รายการตรวจสอบ</small></div>
   <div class="card" id="stickerCard">
     <div class="card-title"><span class="dot">🏷️</span>ตรวจสอบสติ๊กเกอร์ 3 จุด</div>
     <div class="sticker-remark">
@@ -912,8 +953,11 @@
   <div class="card" id="checklistCard">
     <div class="card-title"><span class="dot">✅</span>รายการตรวจสอบ</div>
     <div id="checklistItems"></div>
+    <button type="button" class="btn-add" id="checkAllBtn" onclick="checkAllSimpleItems()">✓ ติ๊กทั้งหมด (เฉพาะข้อที่เป็นช่องติ๊ก)</button>
   </div>
 
+
+  <div class="qc-step-head" id="qcStep4"><span class="qc-step-no">4</span>รูป และส่ง<small>แนบรูป · ดูข้อความก่อนส่ง</small></div>
   <div class="card" id="photoCard">
     <div class="card-title"><span class="dot">📷</span>แนบรูปภาพ</div>
     <div class="photo-grid" id="photoGrid"></div>
@@ -922,8 +966,8 @@
     <div class="photo-hint" id="photoHint"></div>
   </div>
 
-  <div class="card" id="previewCard">
-    <div class="card-title"><span class="dot">📝</span>ตัวอย่างข้อความที่จะส่ง</div>
+  <div class="card card-fold folded" id="previewCard">
+    <div class="card-title" onclick="toggleCardFold(this)"><span class="dot">📝</span>ตัวอย่างข้อความที่จะส่ง<span class="fold-hint">แตะเพื่อดู</span></div>
     <div class="preview" id="preview"></div>
     <div class="missing-badge" id="missingBadge"></div>
   </div>
@@ -931,6 +975,7 @@
 </main>
 
 <div class="actionbar app-hidden" id="actionBar">
+  <div class="action-missing" id="actionMissing" onclick="jumpToFirstMissing()"></div>
   <div class="actionbar-inner">
     <button class="btn-secondary" onclick="copyText()">📋 คัดลอกข้อความ</button>
     <div class="hint app-hidden" id="untrackedWarning" style="color:var(--danger); white-space:pre-line; margin-bottom:8px;"></div>
@@ -6038,6 +6083,73 @@ function getMissingFields(){
   return missing;
 }
 
+// ===== ฟอร์ม 4 ขั้น: แถบความคืบหน้า / การ์ดพับ / "ยังขาด" บนแถบส่ง =====
+function toggleCardFold(titleEl){
+  const card = titleEl.closest('.card-fold');
+  if(!card) return;
+  card.classList.toggle('folded');
+  card.dataset.userToggled = '1';
+}
+// การ์ดพับที่มีข้อมูลอยู่แล้ว (เปิดรายงานเดิมมาแก้) เปิดให้เห็นเอง ถ้าผู้ใช้ยังไม่ได้กดพับ/เปิดเอง
+function autoOpenFilledFolds(){
+  document.querySelectorAll('.card-fold.folded').forEach(card=>{
+    if(card.dataset.userToggled || card.id === 'previewCard') return;
+    const filled = [...card.querySelectorAll('input[type=text], textarea, select')].some(el=> String(el.value || '').trim());
+    if(filled) card.classList.remove('folded');
+  });
+}
+function checkAllSimpleItems(){
+  (TEMPLATES[state.tpl].checklist || []).forEach(item=>{ if(item.type !== 'steelbox' && item.type !== 'db9') state.checklist[item.key] = true; });
+  renderChecklist();
+  updatePreview();
+}
+function qcStepOfMissing(m){
+  if(/ทะเบียน|วันที่/.test(m)) return 1;
+  if(STICKERS.some(s=> s.text === m)) return 3;
+  if((TEMPLATES[state.tpl].checklist || []).some(i=> m === i.text || m.startsWith(i.text + ' '))) return 3;
+  return 2;
+}
+let _qcMissingFirstStep = 0;
+function updateQcSteps(missing){
+  const nav = document.getElementById('qcSteps');
+  if(!nav) return;
+  const by = {1:[],2:[],3:[]};
+  missing.forEach(m=> by[qcStepOfMissing(m)].push(m));
+  const ckTotal = STICKERS.length + (TEMPLATES[state.tpl].checklist || []).length;
+  const photoCount = (state.photos || []).length;
+  const steps = [
+    { n:1, label:'งาน', miss: by[1].length, pct: by[1].length ? 0.34 : 1 },
+    { n:2, label:'สิ่งที่ทำ', miss: by[2].length, pct: by[2].length ? 0.34 : 1 },
+    { n:3, label:'ตรวจสอบ', miss: by[3].length, pct: ckTotal ? (ckTotal - by[3].length) / ckTotal : 1 },
+    { n:4, label:'รูป / ส่ง', miss: 0, pct: photoCount ? 1 : 0, note: photoCount ? `${photoCount} รูป` : 'ไม่บังคับ' },
+  ];
+  const cur = steps.find(st=> st.miss);
+  _qcMissingFirstStep = cur ? cur.n : 0;
+  nav.innerHTML = steps.map(st=>{
+    const status = st.note || (st.miss ? `ขาด ${st.miss}` : 'ครบ');
+    const cls = ['qc-step', cur && cur.n === st.n ? 'cur' : '', st.miss ? 'miss' : (st.n < 4 ? 'done' : '')].join(' ');
+    return `<button type="button" class="${cls}" onclick="jumpToQcStep(${st.n})"><div class="bar"><i style="width:${Math.round(st.pct * 100)}%"></i></div><b>${st.n}. ${st.label}</b><span>${status}</span></button>`;
+  }).join('');
+  const am = document.getElementById('actionMissing');
+  if(am){
+    am.textContent = missing.length ? `ยังขาด ${missing.length} ข้อ: ${missing.slice(0, 3).join(' · ')}` : '✓ ครบแล้ว พร้อมส่ง';
+    am.classList.toggle('ok', !missing.length);
+  }
+  autoOpenFilledFolds();
+}
+function jumpToQcStep(n){
+  const el = document.getElementById('qcStep' + n);
+  if(el) el.scrollIntoView({ behavior:'smooth', block:'start' });
+}
+function jumpToFirstMissing(){ if(_qcMissingFirstStep) jumpToQcStep(_qcMissingFirstStep); }
+function syncHeaderHeight(){
+  const h = document.querySelector('header');
+  if(h) document.documentElement.style.setProperty('--hdr-h', h.offsetHeight + 'px');
+}
+window.addEventListener('resize', syncHeaderHeight);
+document.addEventListener('DOMContentLoaded', syncHeaderHeight);
+setTimeout(syncHeaderHeight, 0);
+
 function updatePreview(){
   document.getElementById('preview').textContent = buildMessage();
   renderTrackPreview();
@@ -6049,6 +6161,7 @@ function updatePreview(){
     untrackedEl.classList.toggle('app-hidden', !rows.length);
   }
   const missing = getMissingFields();
+  updateQcSteps(missing);
   const badge = document.getElementById('missingBadge');
   const btn = document.getElementById('sendBtn');
   if(missing.length){
