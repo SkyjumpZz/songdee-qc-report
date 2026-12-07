@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.160.0">
+<meta name="app-version" content="1.161.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -5815,13 +5815,62 @@ function buildRemoveFixSections(){
   return { removeLines, installLines, editLines };
 }
 
+// ส่งรายงานที่แก้ไขซ้ำ → ส่งเข้า LINE เฉพาะสิ่งที่แก้ (ผู้ใช้ขอ 2026-12-07 ตามตัวอย่าง "*** แก้ไขเพิ่มเติม ***")
+// หัวรายงานสั้นๆ (วันที่ ประเภทงาน ลูกค้า / Fleet / ทะเบียน) + เฉพาะรายการที่เพิ่ม/เปลี่ยน/ยกเลิก + ช่องอื่นที่แก้ "เดิม → ใหม่"
+// เทียบกับรายงานเดิมที่เปิดมา (originalReportDoc) — ไม่มีอะไรต่างเลย คืน null แล้วส่งรายงานเต็มเหมือนเดิม
+function buildEditOnlyMessage(){
+  if(!isResendOfExistingReport || isQuickResend || !originalReportDoc) return null;
+  const o = originalReportDoc;
+  const out = [];
+  const oldFix = (o.fixes || []).map(fixRowSummaryForDiff);
+  const newFix = state.fixes.map(fixRowSummaryForDiff);
+  // จับคู่แถวที่เหมือนเดิมก่อน (ไม่ส่ง) · แถวที่ตำแหน่งเดิมถูกแก้ = "แก้" (ส่งแค่บรรทัดใหม่) · แถวเดิมที่หายไป = ยกเลิก
+  const oldUsed = oldFix.map(()=> false), newSame = newFix.map(()=> false);
+  newFix.forEach((k, i)=>{ const at = oldFix.findIndex((x, j)=> !oldUsed[j] && x === k); if(at !== -1){ oldUsed[at] = true; newSame[i] = true; } });
+  state.fixes.forEach((row, i)=>{
+    if(newSame[i]) return;
+    if(i < oldFix.length && !oldUsed[i]) oldUsed[i] = true; // แถวเดิมตำแหน่งนี้ถูกแก้เป็นแถวนี้
+    const line = markedFixLine(row);
+    if(line) out.push(line);
+  });
+  (o.fixes || []).forEach((row, i)=>{
+    if(oldUsed[i]) return;
+    const line = fixLine(row);
+    if(line) out.push('- ❌ ยกเลิก ' + line.replace(/^- /, '').split('\n').join(' / '));
+  });
+  const oldProb = (o.problems || []).map(x=> (x && x.symptom || '').trim()).filter(Boolean);
+  (state.problems || []).map(problemLine).filter(Boolean).forEach(l=>{
+    const t = l.replace(/^- /, '').trim();
+    if(!oldProb.some(x=> t.includes(x))) out.push('- ปัญหา: ' + t);
+  });
+  let others = [];
+  try{
+    others = diffReportFields(o, { ...state, onSiteTechNames: techStockOwnerNames })
+      .filter(c=> !/^รายการที่ |^ปัญหา #|^รูปภาพ$/.test(c.label) && String(c.from) !== String(c.to));
+  }catch(e){ console.error('[edit-only diff]', e); }
+  others.forEach(c=> out.push(`- ${c.label}: ${c.from} → ${c.to}`));
+  const oldPhotos = new Set((o.photos || []).map(p=> p.driveUrl || p.name).filter(Boolean));
+  const addedPhotos = (state.photos || []).filter(p=> !oldPhotos.has(p.driveUrl || p.name)).length;
+  if(addedPhotos) out.push(`- 📷 เพิ่มรูป ${addedPhotos} รูป`);
+  if(!out.length) return null;
+  const dateStr = state.date ? state.date.split('-').reverse().join('/') : '(ยังไม่ระบุวันที่)';
+  const head = ['*** แก้ไขเพิ่มเติม ***', `${dateStr} ${TEMPLATES[state.tpl].label}${state.customer ? ' ' + state.customer : ''}`];
+  if(state.fleet) head.push(`Fleet: ${state.fleet}`);
+  if(state.tpl === 'remove'){
+    head.push(`ทะเบียนเก่า: ${state.plate || '-'}`);
+    if(state.newPlate) head.push(`ทะเบียนใหม่: ${state.newPlate}`);
+  } else head.push(`ทะเบียน: ${state.plate || '-'}`);
+  if(state.trailerPlate) head.push(`ทะเบียนหาง: ${state.trailerPlate}`);
+  return [...head, '', ...out, '', `ผู้แก้ไข: ${tester.techName || '-'}`].join('\n');
+}
+
 function buildMessage(){
+  const editOnly = buildEditOnlyMessage();
+  if(editOnly) return editOnly;
   const dateStr = state.date ? state.date.split('-').reverse().join('/') : '(ยังไม่ระบุวันที่)';
   const lines = [];
   if(isResendOfExistingReport && !isQuickResend){
     lines.push('📝 แก้ไขจากรายงานเดิม (ส่งซ้ำ)');
-    const editLines = editChangeLines(12);
-    if(editLines.length){ lines.push('แก้จากเดิม (เดิม → ใหม่)'); lines.push(...editLines); }
     lines.push('');
   }
   else if(isQuickResend) lines.push('🔁 ส่งซ้ำ (ไม่มีการแก้ไข)');
@@ -6592,6 +6641,9 @@ async function sendToLine(){
     // ส่งซ้ำ → ตอบกลับ (อ้างอิง) ข้อความเดิมในกลุ่ม LINE เดิม (ผู้ใช้ขอ 2026-12-02) — quoteToken ของการส่งครั้งล่าสุด
     // เก็บไว้ในรายงาน (lineQuoteTokens: กลุ่ม → token) อ่านก่อน saveReportReliably() แทน originalReportDoc
     const prevQuoteTokens = (isResendOfExistingReport && originalReportDoc && originalReportDoc.lineQuoteTokens) || {};
+    // ส่งเฉพาะที่แก้ (*** แก้ไขเพิ่มเติม ***) → แนบเฉพาะรูปที่เพิ่มใหม่ ไม่ส่งรูปเดิมซ้ำ
+    const editOnlySend = text.startsWith('*** แก้ไขเพิ่มเติม ***');
+    const prevPhotoKeys = new Set(((originalReportDoc && originalReportDoc.photos) || []).map(p=> p.driveUrl || p.name).filter(Boolean));
 
     // ต้องบันทึกรายงานลงระบบให้ได้ก่อนเสมอ ถึงจะส่งเข้า LINE — เดิมถ้าบันทึกไม่สำเร็จ
     // ก็ยังส่ง LINE ต่อ (แค่มีข้อความเตือนสั้นๆ ใน toast) ทำให้มีข้อความใน LINE แต่ไม่มี
@@ -6659,7 +6711,7 @@ async function sendToLine(){
       // รวมข้อความ+รูปเป็น messages array เดียว ยิงพร้อมกันใน push call
       // เดียว (สูงสุด 5 ข้อความ/ครั้งตาม LINE API: ข้อความ 1 + รูปสูงสุด 4) —
       // ทำให้ขึ้นเป็นชุดเดียวกันในแชท ไม่ใช่ทยอยส่งทีละรูป
-      const imageUrls = state.photos.filter(p=> p.driveUrl).map(p=> p.driveUrl).slice(0, 4);
+      const imageUrls = state.photos.filter(p=> p.driveUrl && (!editOnlySend || !prevPhotoKeys.has(p.driveUrl) && !prevPhotoKeys.has(p.name))).map(p=> p.driveUrl).slice(0, 4);
       const pushResults = await Promise.all(destinations.map(groupId=>
         authFetch(endpoint, {
           method:'POST',
