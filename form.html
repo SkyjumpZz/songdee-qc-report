@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.161.0">
+<meta name="app-version" content="1.162.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -5827,11 +5827,20 @@ function buildEditOnlyMessage(){
   // จับคู่แถวที่เหมือนเดิมก่อน (ไม่ส่ง) · แถวที่ตำแหน่งเดิมถูกแก้ = "แก้" (ส่งแค่บรรทัดใหม่) · แถวเดิมที่หายไป = ยกเลิก
   const oldUsed = oldFix.map(()=> false), newSame = newFix.map(()=> false);
   newFix.forEach((k, i)=>{ const at = oldFix.findIndex((x, j)=> !oldUsed[j] && x === k); if(at !== -1){ oldUsed[at] = true; newSame[i] = true; } });
+  // แถวที่ถูกแก้ ต้องบอกว่า "แก้ชิ้นไหน → เป็นอะไร" (ผู้ใช้ขอ 2026-12-07) — จับคู่แถวเดิมตำแหน่งเดียวกันก่อน
+  // แล้วจับคู่แถวเดิมที่เหลือ (ไม่ตรงแถวไหนเลย) กับแถวใหม่ที่เหลือตามลำดับ · แถวใหม่ที่ไม่มีคู่ = เพิ่ม · แถวเดิมที่ไม่มีคู่ = ยกเลิก
+  const pairOf = {};
+  state.fixes.forEach((row, i)=>{ if(!newSame[i] && i < oldFix.length && !oldUsed[i]){ oldUsed[i] = true; pairOf[i] = i; } });
+  const leftOld = oldFix.map((_, j)=> j).filter(j=> !oldUsed[j]);
+  state.fixes.forEach((row, i)=>{ if(!newSame[i] && !(i in pairOf) && leftOld.length){ const j = leftOld.shift(); oldUsed[j] = true; pairOf[i] = j; } });
+  const oneLine = l=> l.replace(/^- /, '').split('\n').map(s=> s.replace(/^- /, '')).join(' / ');
   state.fixes.forEach((row, i)=>{
     if(newSame[i]) return;
-    if(i < oldFix.length && !oldUsed[i]) oldUsed[i] = true; // แถวเดิมตำแหน่งนี้ถูกแก้เป็นแถวนี้
     const line = markedFixLine(row);
-    if(line) out.push(line);
+    const was = (i in pairOf) ? fixLine(o.fixes[pairOf[i]]) : null;
+    if(line && was) out.push(`- ✏️ แก้จาก: ${oneLine(was)}\n   ➜ เป็น: ${oneLine(line)}`);
+    else if(line) out.push(line);
+    else if(was) out.push('- ❌ ยกเลิก ' + oneLine(was));
   });
   (o.fixes || []).forEach((row, i)=>{
     if(oldUsed[i]) return;
