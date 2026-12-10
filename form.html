@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.162.0">
+<meta name="app-version" content="1.163.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -1943,7 +1943,34 @@ async function loadDeviceTrackingSNs(type){
 // Non-fatal like pushSheetUpdates()/pushDeviceSwaps()/pushIssueClose() —
 // only fires for ติดตั้งใหม่ with an IMEI actually picked; the report
 // still sends either way.
+// ถอดย้ายคันที่ติด MDVR เครื่องใหม่ที่คันใหม่ (แถวติดตั้งสินค้า MDVR + IMEI ในช่อง SN) — ลงเครื่องนั้นที่ทะเบียนใหม่
+// ผ่าน /mdvr-install แบบเดียวกับติดตั้งใหม่ ก่อนขั้นเขียนกล้อง/ซิม/เช็คลิสต์ (เดิมไม่มีขั้นนี้ IMEI เลยหลุดไป
+// /device-swap แล้ว error "unknown device type: mdvr" + คันใหม่ไม่มีแถว → "plate not found" · เคส 9/12/2026 3 ใบ)
+function removeNewMdvrRow(){
+  if(state.tpl !== 'remove' || !(state.newPlate || '').trim()) return null;
+  return state.fixes.find(r=> r && r.section === 'install' && !r.auto && deviceTypeForProduct(r.product) === 'mdvr'
+    && ((r.newMdvrImei || r.newSN || '').trim())) || null;
+}
+async function pushRemoveNewMdvrInstall(){
+  const row = removeNewMdvrRow();
+  if(!row) return null;
+  // ย้ายเครื่องเดิมไปคันใหม่ด้วย + ติดเครื่องใหม่อีกเครื่อง = คันใหม่จะมี MDVR 2 แถว — ไม่ลงซ้ำ ให้ตรวจเอง
+  if(removeMovesMdvr()) throw new Error('เลือกย้าย MDVR เครื่องเดิมไปคันใหม่แล้ว ไม่ลงเครื่องใหม่ซ้ำ — ตรวจสอบใน Tracking');
+  const imei = (row.newMdvrImei || row.newSN || '').trim();
+  const res = await authFetch(MDVR_INSTALL_ENDPOINT, {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      imei, deviceId: (row.mdvrDeviceId || '').trim(), server: (row.mdvrServer || '').trim(),
+      plate: state.newPlate.trim(), customer: state.customer, fleet: state.fleet, date: state.date, technician: onSiteTechName(),
+    })
+  });
+  const data = await res.json();
+  if(!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
 async function pushMdvrInstall(){
+  if(state.tpl === 'remove') return pushRemoveNewMdvrInstall();
   if(state.tpl !== 'new_install' || !state.mdvrImei) return null;
   const res = await authFetch(MDVR_INSTALL_ENDPOINT, {
     method:'POST',
@@ -2148,13 +2175,18 @@ function renderTrackPreview(){
     const moved = removeMovesMdvr(), unassign = removeUnassignsMdvr();
     if(moved) out.push(ln('ย้ายแถว', 'ok', `MDVR: ทะเบียน ${oldP} → ${newP} + วันที่ติดตั้ง / ช่าง / note`));
     if(unassign) out.push(ln('ถอดเก็บ', 'cl', `MDVR ของ ${oldP} → Under Checking (ล้างทะเบียนและข้อมูลรถ)`));
+    const newMdvr = removeNewMdvrRow();
+    const newImei = newMdvr ? esc((newMdvr.newMdvrImei || newMdvr.newSN || '').trim()) : '';
+    if(newMdvr) out.push(moved
+      ? ln('ตรวจ', 'bad', `เลือกย้าย MDVR เครื่องเดิมไป ${newP} แล้ว — จะไม่ลง MDVR ใหม่ (IMEI ${newImei}) ซ้ำ`)
+      : ln('ติดตั้ง', 'ok', `MDVR ใหม่ IMEI ${newImei} → ${newP} + ลูกค้า / วันที่ติดตั้ง / ช่าง`));
     buildSheetUpdates().forEach(u=> out.push(ln('เขียน', 'ok', `${esc(u.plate || newP)} · ${esc(u.column)} = ${esc(u.value)}`)));
     buildSheetClears().forEach(c=> out.push(ln('ล้าง', 'cl', `${esc(c.plate || oldP)} · ${esc(c.column)} + note ถอด`)));
     buildDeviceSwaps().forEach(sw=> out.push(ln(sw.newSN ? 'ย้าย SN' : 'ถอด SN', sw.newSN ? 'ok' : 'cl',
       `${esc(sw.type.toUpperCase())} ${esc(sw.newSN || sw.oldSN)} → ${sw.newSN ? esc(sw.plate) : 'Under Checking'}`)));
     if(state.newPlate) out.push(ln('เช็คลิสต์', 'ok', `จุดวาง MDVR / จุดจั๊มไฟ / Province / DLT / กล่องเหล็ก → ${newP}`));
     const writesNew = buildSheetUpdates().length > 0 || !!state.newPlate;
-    if(!moved && writesNew && newPlateHasMdvr === false)
+    if(!moved && !newMdvr && writesNew && newPlateHasMdvr === false)
       out.push(ln('ตรวจ', 'bad', `${newP} ยังไม่มี MDVR ใน Tracking — ข้อมูลคันใหม่จะเขียนไม่ลง (ถ้า MDVR ย้ายไปด้วย เลือก "ย้ายไปคันใหม่" ที่ตัว MDVR)`));
     if(moved && newPlateHasMdvr === true)
       out.push(ln('ตรวจ', 'bad', `${newP} มี MDVR ใน Tracking อยู่แล้ว — ระบบจะไม่ย้ายทับ ตรวจสอบทะเบียนก่อนส่ง`));
@@ -5647,7 +5679,7 @@ function buildDeviceSwaps(){
     const newType = deviceTypeForProduct(row.product);
     const oldType = allowOld ? deviceTypeForProduct(row.oldModel) : undefined;
     const type = newType || oldType;
-    if(!type) return;
+    if(!type || type === 'mdvr') return; // MDVR ไปทาง /mdvr-* เท่านั้น (/device-swap รู้จักแค่ Ai Box/ADAS/DMS)
     const oldSN = (oldType === type) ? (row.oldSN || '').trim() : '';
     const newSN = (newType === type) ? (row.newSN || '').trim() : '';
     if(!oldSN && !newSN) return;
