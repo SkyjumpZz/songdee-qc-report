@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.164.0">
+<meta name="app-version" content="1.164.1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -5245,44 +5245,50 @@ function problemLine(row){
 // ชนิดของ + รุ่น + จำนวน เท่านั้น (ไม่ต่อ SN / ช่อง / เช่า-ซื้อ / หมายเหตุ) · ซิมยังบอกเบอร์เดิม (ซิมไม่มีรุ่น)
 // label = ป้ายจากประวัติทะเบียน "คอลัมน์: ค่า" (เช่น "Ch3: DMS C29N", "Device type: ME40-04") หรือชื่อสินค้าจาก catalog
 const REMOVE_KIND = { dms:'กล้อง DMS', adas:'กล้อง ADAS', aibox:'AI Box', momenta:'Momenta', mdvr:'MDVR' };
+// ตัดคำชนิดที่ขึ้นต้นออกจากรุ่น ("DMS C29N" → "C29N", "AI BOX" → "") · เหลือว่าง = ไม่มีรุ่นให้บอก
+function removeStripKind(val, t){
+  const re = { dms:/^dms\s*/i, adas:/^adas\s*/i, aibox:/^ai\s*box\s*/i, momenta:/^momenta\s*/i, mdvr:/^mdvr\s*/i }[t];
+  return String(re ? String(val || '').replace(re, '') : (val || '')).trim();
+}
+// ชื่อที่ Super Admin ตั้งไว้ในการ์ด "ชื่อที่ลง LINE" (ทั้งป้าย เช่น "Ch2: CP outdoor (2023)" → "CP OUTDOOR V2 (2023)")
+// ใช้เป็น "รุ่น" ส่วนชนิด (กล้อง / MDVR / SD Card …) ดูจากคอลัมน์ในป้าย
 function removeKindModel(label, version){
   const raw = String(label || '').trim();
   const ver = String(version || '').trim();
-  const strip = (val, t)=>{
-    const re = { dms:/^dms\s*/i, adas:/^adas\s*/i, aibox:/^ai\s*box\s*/i, momenta:/^momenta\s*/i, mdvr:/^mdvr\s*/i }[t];
-    const out = re ? val.replace(re, '').trim() : val;
-    return out || val;
-  };
+  const mapped = equipmentLineNameMap[raw] || '';
   const m = /^(.+?)\s*:\s*(.+)$/.exec(raw);
   if(m){
     const col = m[1].trim(), val = m[2].trim();
-    if(/^device type$/i.test(col)) return { kind:'MDVR', model: strip(equipmentLineName(val), 'mdvr') };
-    if(/^(มีอุปกรณ์|yes)$/i.test(val)) return { kind: equipmentLineName(col), model:'' };
+    const name = mapped || equipmentLineName(val);
+    if(/^device type$/i.test(col)) return { kind:'MDVR', model: removeStripKind(name, 'mdvr') };
     if(/^(phone no\.?|ซิม)/i.test(col)) return { kind:'ซิม', model:'', phone: val };
-    if(/^sd card slot/i.test(col)) return { kind:'SD Card', model: ver || equipmentLineName(val).replace(/^(micro\s*)?sd\s*card\s*/i, '').trim() || val };
-    if(/^ssd/i.test(col)) return { kind:'SSD', model: ver || equipmentLineName(val).replace(/^ssd\s*/i, '').trim() || val };
+    if(/^(มีอุปกรณ์|yes)$/i.test(val)) return { kind: mapped || equipmentLineName(col), model:'' };
     if(/^ch\s*[1-9]$/i.test(col)){
-      const t = deviceTypeForProduct(val);
-      const kind = (t && t !== 'mdvr') ? REMOVE_KIND[t] : 'กล้อง';
-      return { kind, model: strip(ver || equipmentLineName(val), t) };
+      const t = deviceTypeForProduct(val) || deviceTypeForProduct(name);
+      return { kind: (t && t !== 'mdvr') ? REMOVE_KIND[t] : 'กล้อง', model: removeStripKind(ver || name, t) };
     }
+    if(/^ai\s*system$/i.test(col)){
+      const t = deviceTypeForProduct(val) || deviceTypeForProduct(name);
+      if(t && t !== 'mdvr') return { kind: REMOVE_KIND[t], model: removeStripKind(ver || name, t) };
+      return { kind: name, model:'' };
+    }
+    if(/^sd card slot/i.test(col)) return { kind:'SD Card', model: (ver || name).replace(/^(micro\s*)?sd\s*card\s*/i, '').trim() || name };
+    if(/^ssd/i.test(col)) return { kind:'SSD', model: (ver || name).replace(/^ssd\s*/i, '').trim() || name };
+    if(mapped) return { kind: mapped, model:'' };
     return { kind: equipmentLineName(col), model: ver || equipmentLineName(val) };
   }
-  const t = deviceTypeForProduct(raw);
-  if(t && ver) return { kind: REMOVE_KIND[t], model: strip(ver, t) };
-  return { kind: equipmentLineName(raw), model:'' };
+  const name = mapped || equipmentLineName(raw);
+  const t = deviceTypeForProduct(raw) || deviceTypeForProduct(name);
+  if(t && t !== 'mdvr') return { kind: REMOVE_KIND[t], model: removeStripKind(ver || name, t) };
+  if(t === 'mdvr') return { kind:'MDVR', model: removeStripKind(ver || name, 'mdvr') };
+  return { kind: name, model:'' };
 }
 function removeLineText(label, version, qtyN, phone){
-  const phoneTag0 = phone ? ` เบอร์เดิม ${phone}` : '';
-  // ป้ายที่ Super Admin ตั้งชื่อ LINE ไว้ทั้งป้าย (การ์ด "ชื่อที่ลง LINE") — ใช้ชื่อนั้นตรงๆ
-  const mapped = equipmentLineNameMap[String(label || '').trim()];
-  if(mapped) return `- ถอด${/^[\u0E00-\u0E7F]/.test(mapped) ? '' : ' '}${mapped}${phoneTag0} จำนวน ${qtyN} ตัว`;
   const { kind, model, phone: labelPhone } = removeKindModel(label, version);
   if(!kind && !model) return '';
-  const sep = /^[\u0E00-\u0E7F]/.test(kind) ? '' : ' ';
+  const sep = /^[฀-๿]/.test(kind) ? '' : ' ';
   const ph = phone || labelPhone || '';
-  const phoneTag = ph ? ` เบอร์เดิม ${ph}` : '';
-  return `- ถอด${sep}${kind}${model ? ' รุ่น ' + model : ''}${phoneTag} จำนวน ${qtyN} ตัว`;
+  return `- ถอด${sep}${kind}${model ? ' รุ่น ' + model : ''}${ph ? ' เบอร์เดิม ' + ph : ''} จำนวน ${qtyN} ตัว`;
 }
 function fixLine(row){
   // ถอดย้ายคัน: ของที่เลือก "ย้ายไปคันใหม่" จากแผงของบนรถคันเก่า — บรรทัดเดียว แทน ถอด + ติดตั้ง ซ้ำกัน
@@ -5859,7 +5865,7 @@ function buildRemoveFixSections(){
   state.fixes.forEach(row=>{
     if(!row) return;
     if(row.auto && moveActOf(row.auto) === 'mv'){
-      if(row.section === 'remove'){ removeLines.push(removeLineText(row.auto, '', parseInt(row.qty, 10) > 0 ? parseInt(row.qty, 10) : 1, '') || `- ถอด ${moveLineName(row.auto)}`); return; }
+      if(row.section === 'remove'){ removeLines.push(removeLineText(row.auto, row.oldModelVersion || '', parseInt(row.qty, 10) > 0 ? parseInt(row.qty, 10) : 1, '') || `- ถอด ${moveLineName(row.auto)}`); return; }
       if(row.section === 'install'){
         const ch = rowChannel(row);
         const isCh = /^Ch[1-9]$/.test(row.targetColumn || '');
