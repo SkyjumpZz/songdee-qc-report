@@ -12,7 +12,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>Dashboard · SONGDEE GPS</title>
-<meta name="app-version" content="1.53.0">
+<meta name="app-version" content="1.54.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -685,6 +685,7 @@
       <span class="tab active">Dashboard</span>
       <a href="form.html">ฟอร์ม</a>
       <a href="history.html">ประวัติ</a>
+      <a href="track.html" class="app-hidden" id="trackAuditTab">เช็ค Track</a>
     </div>
   </div>
 </header>
@@ -1139,6 +1140,8 @@ _auth.onAuthStateChanged(async user=>{
     // loadKnownTechNames() ก่อนถึงเรียกได้ — รายชื่อตรงนี้คือชื่อที่เลือกได้ใน
     // ฟอร์ม "ช่างที่กำลังทำรายงานนี้" ไม่ใช่ roles.techName ตอนล็อกอิน)
     document.getElementById('techNameListCard').classList.toggle('app-hidden', !role.superAdmin);
+    // แท็บ "เช็ค Track" (track.html — เทียบรายงาน QC กับชีต Tracking ตอนนี้) เฉพาะ Super Admin
+    document.getElementById('trackAuditTab').classList.toggle('app-hidden', !role.superAdmin);
     document.getElementById('adminNameMapCard').classList.toggle('app-hidden', !role.superAdmin);
     document.getElementById('trackNameMapCard').classList.toggle('app-hidden', !role.superAdmin);
     document.getElementById('equipmentLineNameMapCard').classList.toggle('app-hidden', !role.superAdmin);
