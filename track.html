@@ -11,7 +11,7 @@
 (function(){try{if(localStorage.getItem('sd-theme')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
-<meta name="app-version" content="1.0.0">
+<meta name="app-version" content="1.0.1">
 <title>เช็ค Track · SONGDEE GPS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -428,6 +428,13 @@ function plateMatches(cand, plate){
 }
 const custKey = s=> String(s||'').toLowerCase().replace(/[\s\-_.()]+/g, '');
 const digits = s=> String(s||'').replace(/\D/g, '');
+// Server: ฟอร์มเก็บแค่เลข (เช่น "75") ส่วนชีตเขียน "VSS / 75" — ถือว่าตรงถ้าส่วนใดส่วนหนึ่ง (คั่นด้วย /) เท่ากัน
+function serverMatches(sheetV, qcV){
+  if(custKey(sheetV) === custKey(qcV)) return true;
+  const parts = v=> String(v||'').split('/').map(custKey).filter(Boolean);
+  const a = parts(sheetV), b = parts(qcV);
+  return b.length > 0 && b.every(x=> a.includes(x));
+}
 // ชนิดอุปกรณ์จากชื่อสินค้า — เหมือน deviceTypeForProduct() ใน form.html
 function devType(name){
   if(!name) return undefined;
@@ -499,7 +506,7 @@ function auditChecks(r, data){
     if(!k){ push({ sheet:mSheet, row:'', field:lab, expect:tp, now:'ไม่พบ IMEI นี้ในชีต', st:'bad' }); return; }
     push({ sheet:mSheet, row:k._row, field:lab + ' → ทะเบียน', expect:tp, now:k['Vehicle No.'] || '(ว่าง)', st: plateMatches(k['Vehicle No.'], tp) ? 'ok' : 'bad' });
     if(u.deviceId) push({ sheet:mSheet, row:k._row, field:'DeviceID', expect:u.deviceId, now:k['DeviceID'], st: String(k['DeviceID']||'').trim() === String(u.deviceId).trim() ? 'ok' : 'bad' });
-    if(u.server) push({ sheet:mSheet, row:k._row, field:'Server', expect:u.server, now:k['Server'], st: custKey(k['Server']) === custKey(u.server) ? 'ok' : 'bad' });
+    if(u.server) push({ sheet:mSheet, row:k._row, field:'Server', expect:u.server, now:k['Server'], st: serverMatches(k['Server'], u.server) ? 'ok' : 'bad' });
   });
   (r.fixes||[]).forEach(f=>{
     if(f.section === 'edit') return;
