@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.163.0">
+<meta name="app-version" content="1.164.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -5241,6 +5241,49 @@ function problemLine(row){
   return `- ${row.symptom}`;
 }
 
+// บรรทัด "ถอด" ใน LINE แบบสั้น (ผู้ใช้ขอ 2026-12-12: "ถอดกล้อง ADAS รุ่น ... จำนวน ... ตัว พอ")
+// ชนิดของ + รุ่น + จำนวน เท่านั้น (ไม่ต่อ SN / ช่อง / เช่า-ซื้อ / หมายเหตุ) · ซิมยังบอกเบอร์เดิม (ซิมไม่มีรุ่น)
+// label = ป้ายจากประวัติทะเบียน "คอลัมน์: ค่า" (เช่น "Ch3: DMS C29N", "Device type: ME40-04") หรือชื่อสินค้าจาก catalog
+const REMOVE_KIND = { dms:'กล้อง DMS', adas:'กล้อง ADAS', aibox:'AI Box', momenta:'Momenta', mdvr:'MDVR' };
+function removeKindModel(label, version){
+  const raw = String(label || '').trim();
+  const ver = String(version || '').trim();
+  const strip = (val, t)=>{
+    const re = { dms:/^dms\s*/i, adas:/^adas\s*/i, aibox:/^ai\s*box\s*/i, momenta:/^momenta\s*/i, mdvr:/^mdvr\s*/i }[t];
+    const out = re ? val.replace(re, '').trim() : val;
+    return out || val;
+  };
+  const m = /^(.+?)\s*:\s*(.+)$/.exec(raw);
+  if(m){
+    const col = m[1].trim(), val = m[2].trim();
+    if(/^device type$/i.test(col)) return { kind:'MDVR', model: strip(equipmentLineName(val), 'mdvr') };
+    if(/^(มีอุปกรณ์|yes)$/i.test(val)) return { kind: equipmentLineName(col), model:'' };
+    if(/^(phone no\.?|ซิม)/i.test(col)) return { kind:'ซิม', model:'', phone: val };
+    if(/^sd card slot/i.test(col)) return { kind:'SD Card', model: ver || equipmentLineName(val).replace(/^(micro\s*)?sd\s*card\s*/i, '').trim() || val };
+    if(/^ssd/i.test(col)) return { kind:'SSD', model: ver || equipmentLineName(val).replace(/^ssd\s*/i, '').trim() || val };
+    if(/^ch\s*[1-9]$/i.test(col)){
+      const t = deviceTypeForProduct(val);
+      const kind = (t && t !== 'mdvr') ? REMOVE_KIND[t] : 'กล้อง';
+      return { kind, model: strip(ver || equipmentLineName(val), t) };
+    }
+    return { kind: equipmentLineName(col), model: ver || equipmentLineName(val) };
+  }
+  const t = deviceTypeForProduct(raw);
+  if(t && ver) return { kind: REMOVE_KIND[t], model: strip(ver, t) };
+  return { kind: equipmentLineName(raw), model:'' };
+}
+function removeLineText(label, version, qtyN, phone){
+  const phoneTag0 = phone ? ` เบอร์เดิม ${phone}` : '';
+  // ป้ายที่ Super Admin ตั้งชื่อ LINE ไว้ทั้งป้าย (การ์ด "ชื่อที่ลง LINE") — ใช้ชื่อนั้นตรงๆ
+  const mapped = equipmentLineNameMap[String(label || '').trim()];
+  if(mapped) return `- ถอด${/^[\u0E00-\u0E7F]/.test(mapped) ? '' : ' '}${mapped}${phoneTag0} จำนวน ${qtyN} ตัว`;
+  const { kind, model, phone: labelPhone } = removeKindModel(label, version);
+  if(!kind && !model) return '';
+  const sep = /^[\u0E00-\u0E7F]/.test(kind) ? '' : ' ';
+  const ph = phone || labelPhone || '';
+  const phoneTag = ph ? ` เบอร์เดิม ${ph}` : '';
+  return `- ถอด${sep}${kind}${model ? ' รุ่น ' + model : ''}${phoneTag} จำนวน ${qtyN} ตัว`;
+}
 function fixLine(row){
   // ถอดย้ายคัน: ของที่เลือก "ย้ายไปคันใหม่" จากแผงของบนรถคันเก่า — บรรทัดเดียว แทน ถอด + ติดตั้ง ซ้ำกัน
   if(row && row.auto && state.tpl === 'remove' && moveActOf(row.auto) === 'mv'){
@@ -5263,24 +5306,15 @@ function fixLine(row){
   const oldName = tplHasOldModel(state.tpl)
     ? (row.oldModel === "อื่นๆ (พิมพ์เอง)" ? (row.oldModelCustom || "") : moveLineName(row.oldModel))
     : "";
-  // SN จริงไม่ต้องโชว์ในข้อความรายงานแล้ว (ตามที่ขอ "ไม่ต้องเอา EMEI ของกล้อง
-  // จริงๆ มาใส่ก็ได้ ให้ใส่แค่ในระบบพอ") — row.newSN/row.oldSN ยังถูกส่งเข้า
-  // swapDevice() write-back เหมือนเดิมทุกอย่าง จุดนี้แค่ไม่ปรินต์ลงข้อความ
-  // รุ่นเดิม (จากชีต DMS/ADAS Tracking ตาม SN เดิม — ดู autofillOldDeviceVersion())
-  // ยังโชว์อยู่ (มีประโยชน์กว่าเลข SN เฉยๆ) แค่ตัดเลข SN ออก
-  const oldTag = (tplHasOldModel(state.tpl) && deviceTypeForProduct(row.oldModel) && row.oldModelVersion)
-    ? ` (รุ่นเดิม: ${row.oldModelVersion})`
-    : '';
+  // SN จริงไม่ต้องโชว์ในข้อความรายงาน (row.newSN/row.oldSN ยังส่งเข้า write-back เหมือนเดิม) ·
+  // บรรทัดถอดใช้รุ่นเดิมจากชีต (row.oldModelVersion — autofillOldDeviceVersion()) เป็น "รุ่น …" ดู removeLineText()
   // Device ID ของเครื่อง MDVR ที่เปลี่ยน — row.newMdvrImei มีแค่แถวที่มาจาก
   // buildMdvrUnitSwapHalf() (เปลี่ยน MDVR ทั้งเครื่อง) เท่านั้น ดู pushMdvrUnitSwaps()
   const deviceIdTag = (row.newMdvrImei && (row.mdvrDeviceId || '').trim()) ? ` (Device ID: ${row.mdvrDeviceId.trim()})` : '';
   const chTag = row.ch ? ` (${row.ch})` : '';
   const storageSlotTag = row.storageSlot ? ` (${row.storageSlot})` : '';
   const phoneTag = (isSimProduct(row.product) && row.phoneNo) ? ` (เบอร์: ${row.phoneNo})` : '';
-  // ซิม — เปลี่ยนเบอร์ ไม่ใช่แค่เปลี่ยนค่าย ต้องบอกทั้งเบอร์เดิม/เบอร์ใหม่ถึงจะ
-  // รู้ว่า "เปลี่ยนจากอะไรเป็นอะไร" จริงๆ (ตามที่ขอ) — ดู oldPhoneNo input ใน
-  // buildOldModelHalf()
-  const oldPhoneTag = (row.oldPhoneNo || '').trim() ? ` (เบอร์เดิม: ${row.oldPhoneNo.trim()})` : '';
+  // ซิม — บรรทัดถอดบอกเบอร์เดิม (row.oldPhoneNo) ดู removeLineText()
   const extraTag = row.extra ? ' [ของนอกเหนือรายการ]' : '';
   // เช่า/ซื้อ ของชิ้นนี้ (ถ้าระบุ — ดู buildOwnershipSelect()) แถวรวมถอด+ติดตั้งใส่ที่
   // ฝั่งอุปกรณ์ใหม่ แถวถอดอย่างเดียวใส่ที่บรรทัดถอด
@@ -5299,9 +5333,10 @@ function fixLine(row){
   // ดู buildMdvrUnitSwapHalf()) เดิมรวมเป็นบรรทัดเดียว "ทำการเปลี่ยน X เป็น Y"
   // แยกเป็น 2 บรรทัดแทน (ตามที่ขอ "Upgrade ให้เป็นรายการแยกกัน") ให้ฟอร์แมต
   // ตรงกับแถวถอด-อย่างเดียว/ติดตั้ง-อย่างเดียวด้านล่างเป๊ะๆ
-  if(oldName && name) return `- ถอด ${oldName}${qtyTag}${oldTag}${oldPhoneTag}\n- ติดตั้ง ${name}${qtyTag}${deviceIdTag}${chTag}${storageSlotTag}${phoneTag}${ownTag}${extraTag}${remarkTag}`;
+  const oldLine = oldName ? (row.oldModel === "อื่นๆ (พิมพ์เอง)" ? `- ถอด ${oldName} จำนวน ${qtyN} ตัว` : (removeLineText(row.oldModel, deviceTypeForProduct(row.oldModel) ? row.oldModelVersion : '', qtyN, (row.oldPhoneNo || '').trim()) || `- ถอด ${oldName} จำนวน ${qtyN} ตัว`)) : '';
+  if(oldName && name) return `${oldLine}\n- ติดตั้ง ${name}${qtyTag}${deviceIdTag}${chTag}${storageSlotTag}${phoneTag}${ownTag}${extraTag}${remarkTag}`;
   if(name) return `- ติดตั้ง ${name}${qtyTag}${deviceIdTag}${chTag}${storageSlotTag}${phoneTag}${ownTag}${extraTag}${remarkTag}`;
-  if(oldName) return `- ถอด ${oldName}${qtyTag}${oldTag}${ownTag}${remarkTag}`;
+  if(oldName) return oldLine;
   if(remark) return `- ${remark}`;
   return null;
 }
@@ -5316,8 +5351,8 @@ function fixLine(row){
 // บรรทัดคู่ถอด+ติดตั้งที่คั่นด้วย \n (เช็คแค่ prefix ของทั้งสตริง ไม่กระทบบรรทัด
 // ที่ 2 ที่ต่อท้าย)
 function markRemoveLine(line){
-  const prefix = '- ถอด ';
-  return line.startsWith(prefix) ? `- 🔴 ถอด ${line.slice(prefix.length)}` : line;
+  const prefix = '- ถอด';
+  return line.startsWith(prefix) ? `- 🔴 ถอด${line.slice(prefix.length)}` : line;
 }
 function markRemoveHeader(header){
   return header.includes('ถอด') ? `🔴 ${header}` : header;
@@ -5824,7 +5859,7 @@ function buildRemoveFixSections(){
   state.fixes.forEach(row=>{
     if(!row) return;
     if(row.auto && moveActOf(row.auto) === 'mv'){
-      if(row.section === 'remove'){ removeLines.push(`- ถอด ${moveLineName(row.auto)}`); return; }
+      if(row.section === 'remove'){ removeLines.push(removeLineText(row.auto, '', parseInt(row.qty, 10) > 0 ? parseInt(row.qty, 10) : 1, '') || `- ถอด ${moveLineName(row.auto)}`); return; }
       if(row.section === 'install'){
         const ch = rowChannel(row);
         const isCh = /^Ch[1-9]$/.test(row.targetColumn || '');
