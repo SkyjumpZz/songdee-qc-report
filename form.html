@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.164.2">
+<meta name="app-version" content="1.164.3">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -5961,7 +5961,12 @@ function buildEditOnlyMessage(){
   return [...head, '', ...out, '', `ผู้แก้ไข: ${tester.techName || '-'}`].join('\n');
 }
 
-function buildMessage(){
+// LINE ไม่ต้องมีคำว่า "[ของนอกเหนือรายการ]" (ผู้ใช้ขอ 2026-12-14) — ยังอยู่ในรายงาน/ประวัติ/QC log ตาม fixLine() เดิม
+const LINE_EXTRA_TAG = " [ของนอกเหนือรายการ]";
+function stripLineExtraTag(text){ return String(text).split(LINE_EXTRA_TAG).join(""); }
+function buildMessage(){ return stripLineExtraTag(buildMessageFull()); }
+function buildLineCard(){ const c = buildLineCardFull(); return c == null ? c : JSON.parse(stripLineExtraTag(JSON.stringify(c))); }
+function buildMessageFull(){
   const editOnly = buildEditOnlyMessage();
   if(editOnly) return editOnly;
   const dateStr = state.date ? state.date.split('-').reverse().join('/') : '(ยังไม่ระบุวันที่)';
@@ -6058,7 +6063,7 @@ function buildMessage(){
 // songdee-line-proxy renders {message:{title,color,badge,fields,items,...}}
 // as a LINE Flex Message card (same schema the Stock/Admin apps already
 // use for their "การ์ดสวยๆ" notifications) instead of a wall of plain text.
-function buildLineCard(){
+function buildLineCardFull(){
   const dateStr = state.date ? state.date.split('-').reverse().join('/') : '(ยังไม่ระบุวันที่)';
 
   const fields = [];
