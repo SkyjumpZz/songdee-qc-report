@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.164.1">
+<meta name="app-version" content="1.164.2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -2087,7 +2087,9 @@ function applyMoveAct(item, act, ch){
   const isPhone = item.column === PHONE_NO_COLUMN;
   // ถอดเก็บ: SN เดิมไปทาง /device-swap ฝั่งถอด (Under Checking) · ย้าย: SN เดิมไปติดทะเบียนใหม่แทน
   const autoPlate = (state.plate || '').trim();
-  state.fixes.push({...blank, section:'remove', auto:label, autoPlate, oldModel:label, oldSN: act === 'rm' ? sn : '', oldPhoneNo: isPhone ? (item.value || '') : ''});
+  // รุ่นของกล้อง ADAS/DMS ที่ติดอยู่ (จากชีต — /devices) → บรรทัด "ถอดกล้อง ADAS รุ่น …" ใน LINE
+  const oldVer = (type && type !== 'mdvr' && deviceLookup[type] && deviceLookup[type].version) || '';
+  state.fixes.push({...blank, section:'remove', auto:label, autoPlate, oldModel:label, oldSN: act === 'rm' ? sn : '', oldPhoneNo: isPhone ? (item.value || '') : '', oldModelVersion: oldVer});
   if(act === 'mv'){
     const isCh = /^Ch[1-9]$/.test(item.column);
     state.fixes.push({...blank, section:'install', auto:label, autoPlate, product: moveProductName(item),
@@ -5381,7 +5383,19 @@ function markInstallLine(line){
 // ค่าดิบไม่มีสัญลักษณ์ ให้ที่อื่นที่ใช้ fixLine() ตรงๆ (pushIssueClose()'s
 // fixedDetails, pushQcReportLog()'s fixSummary, diffReportFields(),
 // buildFixRowCollapsedSummary() ในฟอร์ม) ไม่ติดอิโมจิไปด้วยโดยไม่ตั้งใจ
+// "AI System: MDVR Ai" = AI ในตัว MDVR เอง ไม่ใช่อุปกรณ์แยก — ไม่ต้องขึ้นใน LINE (ผู้ใช้ขอ 2026-12-14)
+// ยังอยู่ในรายงาน/ประวัติ/ชีตเหมือนเดิม ตัดแค่บรรทัดในข้อความ LINE
+function isMdvrBuiltinAiLabel(label){
+  const m = /^\s*ai\s*system\s*:\s*(.+)$/i.exec(String(label || ""));
+  return !!(m && /^mdvr\b/i.test(m[1].trim()));
+}
+function skipInLineMessage(row){
+  if(!row) return false;
+  if(row.auto && isMdvrBuiltinAiLabel(row.auto)) return true;
+  return isMdvrBuiltinAiLabel(row.oldModel) && !row.product;
+}
 function markedFixLine(row){
+  if(skipInLineMessage(row)) return "";
   const line = fixLine(row);
   if(!line) return line;
   const hasOld = !!row.oldModel;
@@ -5838,6 +5852,7 @@ async function pushIssueReopen(req){
 function buildUpgradeFixSections(){
   const removeLines = [], installLines = [], editLines = [];
   state.fixes.forEach(row=>{
+    if(skipInLineMessage(row)) return;
     const line = fixLine(row);
     if(!line) return;
     const hasOld = !!row.oldModel;
@@ -5863,7 +5878,7 @@ function moveLineName(label){ return /^Device type:/.test(String(label || '')) ?
 function buildRemoveFixSections(){
   const removeLines = [], installLines = [], editLines = [];
   state.fixes.forEach(row=>{
-    if(!row) return;
+    if(!row || skipInLineMessage(row)) return;
     if(row.auto && moveActOf(row.auto) === 'mv'){
       if(row.section === 'remove'){ removeLines.push(removeLineText(row.auto, row.oldModelVersion || '', parseInt(row.qty, 10) > 0 ? parseInt(row.qty, 10) : 1, '') || `- ถอด ${moveLineName(row.auto)}`); return; }
       if(row.section === 'install'){
