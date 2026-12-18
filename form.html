@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.165.0">
+<meta name="app-version" content="1.166.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -1122,9 +1122,13 @@ async function authFetch(url, opts = {}){
     else if(r.ok && d && d.ok && !d.dryRun) TRACK_DRY_UNSUPPORTED = true;
     return new Response(txt, { status: r.status, headers: { 'Content-Type': 'application/json' } });
   }
+  // ค่าที่แก้ในหน้ายืนยัน — ส่งไปกับทุกคำขอเขียนจริง worker ใช้แทนค่าเดิมเฉพาะช่องที่ตรง (ชีต/แถว/คอลัมน์)
+  if(!TRACK_DRY && TRACK_OVERRIDES && TRACK_OVERRIDES.length && TRACK_WRITE_RE.test(url) && opts.body){
+    return fetch(url, { ...opts, headers, body: JSON.stringify({ ...JSON.parse(opts.body), overrides: TRACK_OVERRIDES }) });
+  }
   return fetch(url, { ...opts, headers });
 }
-let TRACK_DRY = null, TRACK_DRY_UNSUPPORTED = false;
+let TRACK_DRY = null, TRACK_DRY_UNSUPPORTED = false, TRACK_OVERRIDES = null;
 const TRACK_WRITE_RE = /\/(update|device-swap|mdvr-install|mdvr-unit-swap|mdvr-move|mdvr-unassign|mdvr-clear|mdvr-checklist|issue-close|issue-reopen)(\?|$)/;
 
 let tester = { uid: null, techName: null };
@@ -1159,7 +1163,7 @@ _auth.onAuthStateChanged(async user=>{
     // (techStockOwnerNames picker, getMissingFields(), etc. already treat
     // a blank name as "nothing selected"), and only warns right before
     // sending — see sendToLine()'s confirm() for the missing-techName case.
-    tester = { uid: user.uid, techName: role.techName || '' };
+    tester = { uid: user.uid, techName: role.techName || '', superAdmin: !!role.superAdmin };
     document.getElementById('testerName').textContent = role.techName || '(ไม่มีชื่อช่าง)';
     appMain.classList.remove('app-hidden');
     actionBar.classList.remove('app-hidden');
@@ -6498,23 +6502,36 @@ async function trackPreview(issueReopenReq){
     return { changes: TRACK_DRY.slice(), errors, unsupported: TRACK_DRY_UNSUPPORTED };
   }finally{ TRACK_DRY = null; }
 }
+// หน้ายืนยัน — ค่าใหม่แต่ละช่องแก้ได้: ช่องที่ชีตมีรายการ dropdown (data validation) = เลือกจาก
+// รายการนั้น ค้นหาได้ · Super Admin เพิ่มคำใหม่ลงรายการได้ · ช่องอื่น = พิมพ์แก้ · หมายเหตุ (ต่อท้าย) แก้ไม่ได้
+// resolve: null = ยกเลิก · [{sheet,row,col,value}] = ยืนยัน (เฉพาะช่องที่แก้จากค่าเดิมที่ระบบคำนวณ)
+const TRACK_OPTION_ADD_ENDPOINT = 'https://songdee-vehicle-lookup.songdeegps.workers.dev/track-option-add';
 function trackConfirmModal(changes, errors){
   return new Promise(done=>{
     const e = s=> String(s == null ? '' : s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const vals = changes.map(c=> c.to);
     const groups = new Map();
-    changes.forEach(c=>{ const k = c.sheet + '|' + c.row; if(!groups.has(k)) groups.set(k, []); groups.get(k).push(c); });
+    changes.forEach((c, i)=>{ const k = c.sheet + '|' + c.row; if(!groups.has(k)) groups.set(k, []); groups.get(k).push(i); });
     const td = 'padding:7px 8px;border-top:1px solid var(--line,#ddd);vertical-align:top;overflow-wrap:anywhere';
+    const isAppend = c=> !!(c.from && c.to.startsWith(c.from) && c.to !== c.from);
+    const editable = c=> !isAppend(c) && c.col != null;
+    const valBtn = i=> '<button type="button" data-dd="' + i + '" style="width:100%;min-height:34px;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;border:1px solid var(--line,#ccc);background:var(--bg-input,#f2f2f2);color:#16a34a;font:inherit;font-weight:700;cursor:pointer"><span data-v="' + i + '" style="white-space:pre-wrap">' + (vals[i] ? e(vals[i]) : '<i style="opacity:.6;font-weight:400">(ล้างว่าง)</i>') + '</span><span style="color:var(--text-faint,#999)">▾</span></button><div data-pop="' + i + '" style="display:none"></div>';
     let html = '';
-    groups.forEach(list=>{
-      const h = list[0];
+    groups.forEach(idx=>{
+      const h = changes[idx[0]];
       html += '<div style="margin-top:12px;font-size:13px;font-weight:800">ชีต ' + e(h.sheet) + ' · แถว ' + e(h.row) + (h.label ? ' <span style="font-weight:600;color:var(--text-dim,#666)">(' + e(h.label) + ')</span>' : '') + '</div>'
-        + '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:4px"><thead><tr><th style="text-align:left;padding:4px 8px;color:var(--text-faint,#999);font-weight:600">ช่อง</th><th style="text-align:left;padding:4px 8px;color:var(--text-faint,#999);font-weight:600">ค่าเดิม</th><th style="text-align:left;padding:4px 8px;color:var(--text-faint,#999);font-weight:600">ค่าใหม่</th></tr></thead><tbody>'
-        + list.map(c=>{
-            // ช่องหมายเหตุที่ต่อท้ายข้อความเดิม — โชว์เฉพาะบรรทัดที่เพิ่ม ไม่ใช่ข้อความยาวทั้งก้อน
-            const app = c.from && c.to.startsWith(c.from) ? c.to.slice(c.from.length).replace(/^\n+/, '') : null;
-            const fromHtml = app != null ? '<i style="opacity:.6">(ข้อความเดิมคงไว้)</i>' : (c.from ? '<span style="color:var(--danger,#dc2626);text-decoration:line-through">' + e(c.from) + '</span>' : '<i style="opacity:.6">(ว่าง)</i>');
-            const toHtml = app != null ? '<span style="color:#16a34a;font-weight:700;white-space:pre-wrap">+ ' + e(app) + '</span>' : (c.to ? '<span style="color:#16a34a;font-weight:700;white-space:pre-wrap">' + e(c.to) + '</span>' : '<i style="opacity:.6">(ล้างว่าง)</i>');
-            return '<tr><td style="' + td + ';font-weight:700;white-space:nowrap">' + e(c.column) + '</td><td style="' + td + '">' + fromHtml + '</td><td style="' + td + '">' + toHtml + '</td></tr>';
+        + '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:4px;table-layout:fixed"><thead><tr><th style="text-align:left;padding:4px 8px;color:var(--text-faint,#999);font-weight:600;width:24%">ช่อง</th><th style="text-align:left;padding:4px 8px;color:var(--text-faint,#999);font-weight:600;width:30%">ค่าเดิม</th><th style="text-align:left;padding:4px 8px;color:var(--text-faint,#999);font-weight:600">ค่าใหม่</th></tr></thead><tbody>'
+        + idx.map(i=>{
+            const c = changes[i];
+            if(isAppend(c)){
+              const app = c.to.slice(c.from.length).replace(/^\n+/, '');
+              return '<tr><td style="' + td + ';font-weight:700">' + e(c.column) + '</td><td style="' + td + '"><i style="opacity:.6">(ข้อความเดิมคงไว้)</i></td><td style="' + td + '"><span style="color:#16a34a;font-weight:700;white-space:pre-wrap">+ ' + e(app) + '</span></td></tr>';
+            }
+            const fromHtml = c.from ? '<span style="color:var(--danger,#dc2626);text-decoration:line-through">' + e(c.from) + '</span>' : '<i style="opacity:.6">(ว่าง)</i>';
+            const toHtml = !editable(c) ? '<span style="color:#16a34a;font-weight:700">' + e(c.to) + '</span>'
+              : (c.options && c.options.length) ? valBtn(i)
+              : '<input data-in="' + i + '" value="' + e(c.to) + '" style="width:100%;box-sizing:border-box;min-height:34px;padding:6px 8px;border-radius:8px;border:1px solid var(--line,#ccc);background:var(--bg-input,#f2f2f2);color:#16a34a;font:inherit;font-weight:700">';
+            return '<tr><td style="' + td + ';font-weight:700">' + e(c.column) + '</td><td style="' + td + '">' + fromHtml + '</td><td style="' + td + '">' + toHtml + '</td></tr>';
           }).join('') + '</tbody></table>';
     });
     if(!changes.length) html += '<div style="margin-top:12px;font-size:13px;color:var(--text-dim,#666)">ไม่มีช่องที่ค่าจะเปลี่ยน</div>';
@@ -6522,24 +6539,83 @@ function trackConfirmModal(changes, errors){
       + errors.map(x=> '· ' + e(x.step) + ': ' + e(x.error)).join('<br>') + '</div>';
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:14px';
-    ov.innerHTML = '<div style="background:var(--bg-panel,#fff);color:var(--text,#222);border-radius:14px;width:100%;max-width:600px;max-height:88vh;overflow:auto;padding:16px;box-sizing:border-box">'
+    ov.innerHTML = '<div style="background:var(--bg-panel,#fff);color:var(--text,#222);border-radius:14px;width:100%;max-width:640px;max-height:88vh;overflow:auto;padding:16px;box-sizing:border-box">'
       + '<div style="font-size:16px;font-weight:800">📋 ยืนยันการแก้ชีต Tracking</div>'
-      + '<div style="font-size:12.5px;color:var(--text-dim,#666);margin-top:2px">' + (changes.length ? 'จะแก้ ' + changes.length + ' ช่อง — ตรวจก่อนกดยืนยัน' : '') + '</div>'
+      + '<div style="font-size:12.5px;color:var(--text-dim,#666);margin-top:2px">' + (changes.length ? 'จะแก้ ' + changes.length + ' ช่อง — แตะค่าใหม่เพื่อเปลี่ยนก่อนยืนยัน (แก้เฉพาะในชีต ไม่แก้ในรายงาน)' : '') + '</div>'
       + html
       + '<div style="display:flex;gap:8px;margin-top:14px;position:sticky;bottom:-16px;background:var(--bg-panel,#fff);padding:8px 0"><button type="button" data-a="0" style="flex:1;padding:11px;border-radius:10px;border:1px solid var(--line,#ccc);background:var(--bg-panel-2,#eee);color:var(--text,#222);font:inherit;font-weight:700;cursor:pointer">ยกเลิก ไม่แก้ชีต</button><button type="button" data-a="1" style="flex:1;padding:11px;border-radius:10px;border:0;background:#16a34a;color:#fff;font:inherit;font-weight:800;cursor:pointer">✓ ยืนยัน แก้ชีต</button></div></div>';
-    ov.addEventListener('click', ev=>{ const b = ev.target.closest('button[data-a]'); if(!b) return; ov.remove(); done(b.dataset.a === '1'); });
+    const setVal = (i, v)=>{
+      vals[i] = v;
+      const sp = ov.querySelector('[data-v="' + i + '"]');
+      if(sp) sp.innerHTML = v ? e(v) : '<i style="opacity:.6;font-weight:400">(ล้างว่าง)</i>';
+    };
+    const closePops = ()=> ov.querySelectorAll('[data-pop]').forEach(p=>{ p.style.display = 'none'; p.innerHTML = ''; });
+    const openPop = i=>{
+      const c = changes[i], pop = ov.querySelector('[data-pop="' + i + '"]');
+      const wasOpen = pop.style.display !== 'none';
+      closePops();
+      if(wasOpen) return;
+      pop.style.cssText = 'display:block;margin-top:4px;border:1px solid var(--line,#ccc);border-radius:8px;background:var(--bg-panel,#fff);padding:6px';
+      pop.innerHTML = '<input data-q placeholder="ค้นหา..." style="width:100%;box-sizing:border-box;min-height:32px;padding:5px 8px;border-radius:6px;border:1px solid var(--line,#ccc);background:var(--bg-input,#f2f2f2);color:var(--text,#222);font:inherit"><div data-list style="max-height:220px;overflow:auto;margin-top:4px"></div><div data-add></div>';
+      const q = pop.querySelector('[data-q]'), list = pop.querySelector('[data-list]'), add = pop.querySelector('[data-add]');
+      const draw = ()=>{
+        const t = q.value.trim().toLowerCase();
+        const hits = c.options.filter(o=> o.toLowerCase().includes(t));
+        list.innerHTML = hits.map(o=> '<div data-opt="' + e(o) + '" style="padding:6px 8px;border-radius:6px;cursor:pointer;' + (o === vals[i] ? 'background:var(--bg-panel-2,#eee);font-weight:700' : '') + '">' + e(o) + '</div>').join('')
+          || '<div style="padding:6px 8px;color:var(--text-faint,#999)">ไม่พบ</div>';
+        const exact = c.options.some(o=> o.toLowerCase() === t);
+        add.innerHTML = (tester.superAdmin && c.optSrc && t && !exact)
+          ? '<button type="button" data-addw style="width:100%;margin-top:4px;padding:7px 8px;border-radius:6px;border:1px dashed var(--line,#bbb);background:transparent;color:var(--accent,#d81921);font:inherit;font-weight:700;text-align:left;cursor:pointer">+ เพิ่ม "' + e(q.value.trim()) + '" ในรายการของช่อง ' + e(c.column) + '</button>' : '';
+      };
+      q.addEventListener('input', draw);
+      pop.addEventListener('click', async ev=>{
+        const o = ev.target.closest('[data-opt]');
+        if(o){ setVal(i, o.dataset.opt); closePops(); return; }
+        const ab = ev.target.closest('[data-addw]');
+        if(ab){
+          const word = q.value.trim();
+          ab.disabled = true; ab.textContent = 'กำลังเพิ่ม...';
+          try{
+            const r = await authFetch(TRACK_OPTION_ADD_ENDPOINT, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ tab: c.optSrc.tab, col: c.optSrc.col, value: word }) });
+            const d = await r.json();
+            if(!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+            // ช่องอื่นที่ใช้รายการเดียวกัน (เช่น Ch1–Ch9) ได้คำใหม่ไปด้วย
+            changes.forEach(x=>{ if(x.optSrc && x.optSrc.tab === c.optSrc.tab && x.optSrc.col === c.optSrc.col && !x.options.includes(d.value)) x.options.push(d.value); });
+            setVal(i, d.value); closePops();
+            showToast('เพิ่ม "' + d.value + '" ในรายการแล้ว');
+          }catch(err){ ab.disabled = false; ab.textContent = 'เพิ่มไม่สำเร็จ: ' + err.message; }
+        }
+      });
+      draw();
+      q.focus();
+    };
+    ov.addEventListener('click', ev=>{
+      const dd = ev.target.closest('button[data-dd]');
+      if(dd){ openPop(+dd.dataset.dd); return; }
+      const b = ev.target.closest('button[data-a]');
+      if(!b) return;
+      ov.querySelectorAll('input[data-in]').forEach(inp=>{ vals[+inp.dataset.in] = inp.value.trim(); });
+      ov.remove();
+      if(b.dataset.a !== '1') return done(null);
+      done(changes.map((c, i)=> ({ c, v: vals[i] })).filter(x=> editable(x.c) && x.v !== x.c.to)
+        .map(x=> ({ sheet: x.c.sheet, row: x.c.row, col: x.c.col, value: x.v })));
+    });
     document.body.appendChild(ov);
   });
 }
-// คืน true = เขียนจริงต่อได้ · false = ผู้ใช้ยกเลิก (ยังไม่ได้แตะชีต)
+// คืน true = เขียนจริงต่อได้ (ค่าที่แก้เก็บไว้ใน TRACK_OVERRIDES) · false = ผู้ใช้ยกเลิก (ยังไม่ได้แตะชีต)
 async function trackConfirmGate(issueReopenReq){
+  TRACK_OVERRIDES = null;
   showToast('กำลังตรวจว่าจะแก้ชีตตรงไหนบ้าง...');
   let p;
   try{ p = await trackPreview(issueReopenReq); }
   catch(e){ console.error('[track preview]', e); p = { changes: [], errors: [{ step: 'ดูล่วงหน้า', error: e.message }] }; }
   if(p.unsupported) return true; // worker ยังไม่รองรับดูล่วงหน้า (เขียนไปแล้ว) — ไม่ถามซ้ำ
   if(!p.changes.length && !p.errors.length) return true; // ไม่มีอะไรเปลี่ยน
-  return trackConfirmModal(p.changes, p.errors);
+  const ovr = await trackConfirmModal(p.changes, p.errors);
+  if(!ovr) return false;
+  TRACK_OVERRIDES = ovr;
+  return true;
 }
 const TRACK_CANCELLED = { cancelled: { ok:false, error:'ยกเลิกการแก้ชีต Tracking — ยังไม่ได้ลง (กด Track ใหม่เพื่อลง)' } };
 
@@ -6646,6 +6722,7 @@ async function runTrackWriteBacks(){
     suffix += ` (ปิด Issue ไม่สำเร็จ: ${e.message})`;
   }
 
+  if(!TRACK_DRY) TRACK_OVERRIDES = null; // ใช้กับรอบเขียนจริงรอบนี้รอบเดียว
   return { results, suffix };
 }
 
