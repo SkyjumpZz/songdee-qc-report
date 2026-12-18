@@ -2400,10 +2400,10 @@ function trackStatusSummary(doc){
   if(!tr){
     return { trackLine: 'ไม่มีข้อมูล (รายงานนี้ยังไม่เคยบันทึกสถานะ track)', trackClass: '', issueLine: null, issueClass: '' };
   }
-  const relevantKeys = ['mdvrMove', 'mdvrInstall', 'mdvrUnitSwap', 'mdvrFixInstall', 'mdvrChecklist', 'sheetUpdates', 'mdvrClears', 'deviceSwaps', 'issueReopen'];
+  const relevantKeys = ['mdvrMove', 'mdvrInstall', 'mdvrUnitSwap', 'mdvrFixInstall', 'mdvrChecklist', 'sheetUpdates', 'mdvrClears', 'deviceSwaps', 'issueReopen', 'cancelled'];
   // ชื่อแต่ละขั้นตอน — ใช้บอกว่า "ไม่สำเร็จ" ตรงไหน เพราะอะไร (ข้อความ error จากฟอร์ม/worker ที่เก็บไว้ใน trackResults)
   const TRACK_STEP_LABELS = { mdvrMove:'ย้าย MDVR ไปทะเบียนใหม่', mdvrInstall:'อัปเดตเครื่อง MDVR', mdvrUnitSwap:'เปลี่ยน MDVR', mdvrFixInstall:'ติดตั้ง MDVR ใหม่', mdvrChecklist:'เช็คลิสต์ MDVR',
-    sheetUpdates:'อัปเดตชีต (ช่องกล้อง/SIM)', mdvrClears:'ถอด + บันทึก', deviceSwaps:'Ai Box / ADAS / DMS', issueReopen:'เปิด Issue คืน' };
+    sheetUpdates:'อัปเดตชีต (ช่องกล้อง/SIM)', mdvrClears:'ถอด + บันทึก', deviceSwaps:'Ai Box / ADAS / DMS', issueReopen:'เปิด Issue คืน', cancelled:'ไม่ได้ลงชีต' };
   let anyRan = false, anyFail = false;
   relevantKeys.forEach(k=>{
     if(tr[k]){ anyRan = true; if(!tr[k].ok) anyFail = true; }
