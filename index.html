@@ -12,7 +12,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>Dashboard · SONGDEE GPS</title>
-<meta name="app-version" content="1.54.0">
+<meta name="app-version" content="1.55.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -2350,7 +2350,8 @@ async function loadDashboard(){
     const latest = latestSnap.docs.map(d=>({id:d.id, ...d.data()}));
     let tot = null;
     try{ tot = JSON.parse(localStorage.getItem('qc_dash_total_v1')||'null'); }catch(e){}
-    if(!tot || Date.now()-tot.t > 24*60*60*1000){
+    // v1.55.0 ประหยัดโควตา: นับเต็ม (1,000 reads) สัปดาห์ละครั้งต่อเครื่อง (เดิมวันละครั้ง) — ระหว่างนั้นบวกเฉพาะใบใหม่ตามเดิม
+    if(!tot || Date.now()-tot.t > 7*24*60*60*1000){
       const snap = await _db.collection('qc_reports').orderBy('createdAt', 'desc').limit(1000).get();
       const docs = snap.docs.map(d=>d.data());
       tot = {t:Date.now(), n:docs.length, max: docs.reduce((m,d)=>Math.max(m, d.createdAt||0), 0)};

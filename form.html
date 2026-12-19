@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.166.1">
+<meta name="app-version" content="1.167.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -1842,7 +1842,9 @@ async function lsCached(key, ttlMs, loader){
 // ตอนนี้: เก็บใน IndexedDB · ถามเฉพาะใบที่เปลี่ยนหลังรอบก่อน (Stock v5.137+ ประทับ u = เวลา server ทุกการเขียน,
 // ลบแล้วทิ้ง sd:tomb:<key>) · อ่านทั้งก้อนใหม่วันละครั้ง · ในหน้าเดียวกันใช้ผลเดิมได้ 60 วินาที
 // IndexedDB ใช้ไม่ได้ → อ่านทั้งก้อนแบบเดิม
-const QC_DOC_FULL_MS = 24*60*60*1000, QC_DOC_OVERLAP_MS = 10*60*1000, QC_DOC_FRESH_MS = 60*1000;
+// v1.167.0 ประหยัดโควตา (19/12/2026 โควตาหมด): อ่านทั้งก้อนใหม่ทุก 7 วัน (เดิมทุก 24 ชม. = ทุกเครื่องอ่าน ~1,900 ใบทุกวัน)
+// รอบ delta ถัดไปเริ่มจาก u ล่าสุดที่เห็น − 30 วินาที (u = เวลา commit ของ server) — เดิม −10 นาที อ่านซ้ำทุกรอบ
+const QC_DOC_FULL_MS = 7*24*60*60*1000, QC_DOC_OVERLAP_MS = 10*60*1000, QC_DOC_STEP_MS = 30*1000, QC_DOC_FRESH_MS = 60*1000;
 let _qcDocMem = null, _qcDocMeta = null, _qcDocAt = 0, _qcDocSync = null;
 function _qcIdb(){
   return new Promise((res,rej)=>{ const r = indexedDB.open('songdee-qc-cache', 1);
@@ -1881,7 +1883,7 @@ async function stockDocsSnapshot(){
         const u = x.u && typeof x.u.toMillis === 'function' ? x.u.toMillis() : 0; if(u > maxU) maxU = u;
         if(x.k.startsWith('sd:doc:')){ _qcDocMem.set(x.k, x.v); st.put(x.v, x.k); }
         else if(x.k.startsWith('sd:tomb:') && x.del){ _qcDocMem.delete(x.del); st.delete(x.del); } });
-      _qcDocMeta = {..._qcDocMeta, since: Math.max(since, maxU - QC_DOC_OVERLAP_MS)};
+      _qcDocMeta = {..._qcDocMeta, since: Math.max(since, maxU - QC_DOC_STEP_MS)};
       tx.objectStore('meta').put(_qcDocMeta, 'm'); await _qcTx(tx);
     }
     _qcDocAt = Date.now();
@@ -2618,8 +2620,8 @@ async function loadCustomerFleetSuggestions(){
   // มาปนในรายการ (พิมพ์ผิดช่องตอนกรอกรายงาน/มอบหมายงานแล้วมันเก็บ log ไว้
   // เป็น "เคยมีค่านี้" ตลอดไป) — Stock เป็นแหล่งข้อมูลที่คุมคุณภาพได้ตรงจุดกว่า
   try{
-    // คำแนะนำจาก QC 500 ใบล่าสุด — เก็บไว้ 12 ชม. (เดิมอ่าน 500 reads ทุกครั้งที่เปิดฟอร์ม)
-    const sug = await lsCached('qc_sug_install_v1', 12*60*60*1000, async ()=>{
+    // คำแนะนำจาก QC 500 ใบล่าสุด — เก็บไว้ 7 วัน (v1.167.0 · เดิม 12 ชม. · เดิมกว่านั้นอ่าน 500 reads ทุกครั้งที่เปิดฟอร์ม)
+    const sug = await lsCached('qc_sug_install_v1', 7*24*60*60*1000, async ()=>{
       const snap = await _db.collection('qc_reports').orderBy('createdAt', 'desc').limit(500).get();
       const o = {m:new Set(), p:new Set(), s:new Set(), mic:new Set()};
       snap.docs.forEach(d=>{
