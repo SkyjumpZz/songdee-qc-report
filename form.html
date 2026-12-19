@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.166.0">
+<meta name="app-version" content="1.166.1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -1107,10 +1107,18 @@ try{ _db.settings({ ignoreUndefinedProperties: true, merge: true }); }catch(e){ 
 const authReady = new Promise(resolve=>{
   const off = _auth.onAuthStateChanged(user=>{ off(); resolve(user); });
 });
+// v1.166.1: worker ตอบ 401 = บัตรผ่าน (ID token) ที่ส่งไปใช้ไม่ได้ — มักเป็นบัตรหมดอายุที่เครื่องยังคิดว่าใช้ได้
+// (นาฬิกาเครื่องช้า / เพิ่งตื่นจากพักหน้าจอ) เคยทำให้ส่ง LINE ไม่ผ่าน 2026-12-19 → ขอบัตรใหม่จาก Firebase แล้วยิงซ้ำ 1 ครั้ง
 async function authFetch(url, opts = {}){
   const user = _auth.currentUser || await authReady;
+  const res = await authFetchOnce(url, opts, user, false);
+  if(res.status !== 401 || !user) return res;
+  console.warn('[authFetch] 401 — ขอบัตรผ่านใหม่แล้วลองอีกครั้ง', url);
+  return authFetchOnce(url, opts, user, true);
+}
+async function authFetchOnce(url, opts, user, forceRefresh){
   const headers = { ...(opts.headers || {}) };
-  if(user) headers.Authorization = 'Bearer ' + await user.getIdToken();
+  if(user) headers.Authorization = 'Bearer ' + await user.getIdToken(!!forceRefresh);
   // โหมดดูล่วงหน้า (trackPreview()): ทุกคำขอที่แก้ชีต Tracking/Issue ส่ง dryRun ไป —
   // worker ตอบเหมือนเดิมแต่ไม่เขียนจริง พร้อม changes (ช่องที่จะแก้) ให้เก็บไว้โชว์ยืนยัน
   if(TRACK_DRY && TRACK_WRITE_RE.test(url) && opts.body){
