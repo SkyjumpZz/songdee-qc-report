@@ -11,7 +11,7 @@
 (function(){try{if(localStorage.getItem('sd-theme')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
-<meta name="app-version" content="1.14.1">
+<meta name="app-version" content="1.15.0">
 <title>ประวัติรายงาน · SONGDEE GPS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -259,6 +259,19 @@
     transition:background .15s ease, border-color .15s ease;
   }
   .history-item-wrap .del-btn:hover{background:rgba(220,38,38,.1); border-color:var(--danger);}
+  #changeLogRows .action-badge.restore{background:rgba(61,220,151,.14); color:var(--accent-2); border:1px solid rgba(61,220,151,.3);}
+  .trash-card{padding:12px 14px;}
+  .trash-badge{display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; color:var(--danger); background:rgba(220,38,38,.1); border:1px solid rgba(220,38,38,.35);}
+  .trash-by{font-size:11.5px; color:var(--text-dim); margin-top:4px;}
+  .trash-restore{margin-top:10px; width:100%; padding:8px; font:inherit; font-size:13px; font-weight:600; border:1px solid var(--line); border-radius:10px; background:var(--bg-panel-2); color:var(--text); cursor:pointer;}
+  .trash-restore:disabled{opacity:.6; cursor:default;}
+  .del-ov{position:fixed; inset:0; z-index:5000; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding:14px;}
+  .del-box{background:var(--bg-panel); color:var(--text); border:1px solid var(--line); border-radius:14px; padding:16px; width:100%; max-width:420px; box-sizing:border-box; font-size:13.5px;}
+  .del-box .t{font-size:16px; font-weight:700; margin-bottom:6px;}
+  .del-box .n{color:var(--text-dim); margin-top:6px;}
+  .del-box .b{display:flex; gap:8px; margin-top:14px;}
+  .del-box .b button{flex:1; padding:10px; font:inherit; font-weight:600; border:1px solid var(--line); border-radius:10px; background:var(--bg-panel-2); color:var(--text); cursor:pointer;}
+  .del-box .b button.d{color:var(--danger); border-color:var(--danger);}
   .history-item .owner{font-size:11px; color:var(--hue-purple); font-weight:600; margin-top:3px;}
 
   .card{
@@ -345,6 +358,7 @@
   <div class="page-tabs scope-toggle app-hidden" id="scopeToggle">
     <span class="tab active" id="scopeMine" onclick="setScope('mine')">รายงานของฉัน</span>
     <span class="tab" id="scopeAll" onclick="setScope('all')">ทั้งหมด (แอดมิน)</span>
+    <span class="tab" id="scopeTrash" onclick="setScope('trash')">🗑️ ที่ลบไว้</span>
   </div>
   <div class="hf-bar app-hidden" id="histFilters">
     <input type="search" id="hfSearch" placeholder="🔍 ค้นหา ทะเบียน / ลูกค้า / ช่าง / ผู้ทดสอบ / Fleet" autocomplete="off" oninput="applyHistFilters()">
@@ -437,11 +451,11 @@ const _db = firebase.firestore();
 
 const TEMPLATE_LABELS = { upgrade:"อัปเกรด", convert:"เปลี่ยนรูปแบบ", new_install:"ติดตั้งใหม่", repair:"ซ่อม", remove:"ถอดย้ายอุปกรณ์" };
 const TEMPLATE_ICONS = { upgrade:"⬆️", convert:"🔄", new_install:"✨", repair:"🛠️", remove:"📤" };
-const ACTION_LABELS = { create:"เพิ่มใหม่", update:"แก้ไข", delete:"ลบ" };
+const ACTION_LABELS = { create:"เพิ่มใหม่", update:"แก้ไข", delete:"ลบ", restore:"กู้คืน" };
 
 let currentUser = null;
 let isAdmin = false;
-let viewScope = 'mine'; // 'mine' | 'all' (admin only)
+let viewScope = 'mine'; // 'mine' | 'all' (admin only) | 'trash' (admin only)
 
 // ประวัติแก้ไขของรายงานนี้ — อ่านจาก qc_report_logs (ฟอร์มเขียนทุกครั้งที่บันทึก: action "update" + changes [{label,from,to}])
 // โหลดตอนกด ▾ ครั้งแรกของการ์ดนั้นเท่านั้น (ไม่อ่านล่วงหน้าทุกการ์ด) · เรียงใหม่→เก่า ในเครื่อง (ไม่ต้องมี composite index)
@@ -534,6 +548,7 @@ function setScope(scope){
   viewScope = scope;
   document.getElementById('scopeMine').classList.toggle('active', scope === 'mine');
   document.getElementById('scopeAll').classList.toggle('active', scope === 'all');
+  document.getElementById('scopeTrash').classList.toggle('active', scope === 'trash');
   loadReports();
 }
 
@@ -552,16 +567,25 @@ function setScope(scope){
 // หรือเลือกช่วงวันที่ (ตามเวลาบันทึก createdAt — where+orderBy ฟิลด์เดียวกัน ไม่ต้องมี composite index)
 // ตัวกรองอื่น (ค้นหา/ประเภท/ผู้ทดสอบ/ส่ง LINE) กรองจากที่โหลดมาแล้วในเครื่อง
 const HIST_PAGE = 300;
+let histLoadSeq = 0; // สลับแท็บเร็วๆ — ทิ้งผลของรอบที่ไม่ใช่รอบล่าสุด
 let histDocs = [], histLastSnap = null, histHasMore = false, histShowAll = false;
 function histDateMs(id, end){ const v = (document.getElementById(id)||{}).value; if(!v) return null; const d = new Date(v+'T00:00:00'); if(end) d.setDate(d.getDate()+1); return d.getTime(); }
 async function loadReports(more){
   const listEl = document.getElementById('list');
+  const seq = ++histLoadSeq;
   if(!more){ renderSkeleton(listEl, 4); histDocs = []; histLastSnap = null; }
   try{
     const showAll = isAdmin && viewScope === 'all';
     histShowAll = showAll;
     let list;
-    if(showAll){
+    if(isAdmin && viewScope === 'trash'){
+      const docs = await fetchTrash();
+      if(seq !== histLoadSeq) return;
+      histHasMore = false;
+      const from = histDateMs('hfFrom'), to = histDateMs('hfTo', true);
+      histDocs = docs.filter(r=> (!from || (r.createdAt||0) >= from) && (!to || (r.createdAt||0) < to));
+      document.getElementById('scopeTrash').textContent = `🗑️ ที่ลบไว้ (${docs.length})`;
+    } else if(showAll){
       let q = _db.collection('qc_reports');
       const from = histDateMs('hfFrom'), to = histDateMs('hfTo', true);
       if(from) q = q.where('createdAt', '>=', from);
@@ -569,20 +593,23 @@ async function loadReports(more){
       q = q.orderBy('createdAt', 'desc');
       if(more && histLastSnap) q = q.startAfter(histLastSnap);
       const snap = await q.limit(HIST_PAGE).get();
+      if(seq !== histLoadSeq) return;
       histLastSnap = snap.docs.length ? snap.docs[snap.docs.length-1] : histLastSnap;
       histHasMore = snap.docs.length === HIST_PAGE;
       histDocs = histDocs.concat(snap.docs.map(d=>({id:d.id, ...d.data()})));
     } else {
       const snap = await _db.collection('qc_reports').where('techUid', '==', currentUser.uid).limit(2000).get();
+      if(seq !== histLoadSeq) return;
       histHasMore = false;
       const from = histDateMs('hfFrom'), to = histDateMs('hfTo', true);
       histDocs = snap.docs.map(d=>({id:d.id, ...d.data()})).filter(r=> (!from || (r.createdAt||0) >= from) && (!to || (r.createdAt||0) < to));
     }
-    histDocs.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+    histDocs.sort((a,b)=> viewScope === 'trash' ? (b._trash.at||0)-(a._trash.at||0) : (b.createdAt||0)-(a.createdAt||0));
     document.getElementById('histFilters').classList.remove('app-hidden');
     fillHistFilterOptions();
     applyHistFilters();
   }catch(e){
+    if(seq !== histLoadSeq) return;
     listEl.innerHTML = `<div class="err">โหลดประวัติไม่สำเร็จ: ${escapeHtmlLite(e.message)}</div>`;
   }
 }
@@ -601,8 +628,8 @@ function applyHistFilters(){
     && (!sent || (sent==='sent' ? !!r.lineSentAt : sent==='unsent' ? !r.lineSentAt : (r.updatedAt && r.createdAt && r.updatedAt - r.createdAt > 60000)))
     && (!q || [r.plate, r.newPlate, r.trailerPlate, r.customer, r.fleet, r.techName, ...(Array.isArray(r.onSiteTechNames)?r.onSiteTechNames:[])].some(v=> String(v||'').toLowerCase().includes(q))));
   const oldest = histDocs.length ? histDocs[histDocs.length-1].createdAt : 0;
-  document.getElementById('hfCount').textContent = `${list.length} จาก ${histDocs.length} ใบ` + (oldest ? ` · ย้อนถึง ${new Date(oldest).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'})}` : '');
-  renderList(list, histShowAll);
+  document.getElementById('hfCount').textContent = `${list.length} จาก ${histDocs.length} ใบ` + (oldest && viewScope !== 'trash' ? ` · ย้อนถึง ${new Date(oldest).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'})}` : '');
+  if(viewScope === 'trash') renderTrash(list); else renderList(list, histShowAll);
   const more = document.getElementById('histMore');
   more.innerHTML = histHasMore ? `<button type="button" onclick="this.disabled=true;this.textContent='กำลังโหลด...';loadReports(true)">⬇ โหลดเก่ากว่านี้อีก ${HIST_PAGE} ใบ</button>` : (histDocs.length ? '<span class="hf-count">— สุดรายการ —</span>' : '');
 }
@@ -613,24 +640,122 @@ function clearHistFilters(){
   if(hadDate) loadReports(); else applyHistFilters();
 }
 
+// v1.15.0 (ผู้ใช้ขอ 2026-12-22): ลบ = ย้ายไปแท็บ "ที่ลบไว้" กู้คืนได้
+// สำเนาทั้งใบเก็บใน log การลบ (qc_report_logs: snapshot, trash:true) แล้วลบออกจาก qc_reports จริง — หน้าอื่น/แอปอื่น
+// ที่อ่าน qc_reports จึงไม่ต้องกรองอะไรเพิ่ม · log แก้/ลบไม่ได้ (Firestore Rules) การกู้คืนจึงเขียน log ใหม่ที่ชี้ restoreOf กลับมา
+// ลบ/กู้คืนทำใน transaction เดียวกับการเขียน log: เก็บสำเนาไม่สำเร็จ = ไม่ลบ
+function reportLogEntry(action, r, extra){
+  return {
+    reportId: r.id, action, at: Date.now(),
+    actorUid: currentUser.uid, actorName: (document.getElementById('testerName').textContent || ''),
+    tpl: r.tpl || '', customer: r.customer || '', fleet: r.fleet || '', plate: r.plate || '',
+    ownerTechName: r.techName || '', ownerUid: r.techUid || '',
+    changes: [], trash: true, ...extra,
+  };
+}
+function confirmDelete(doc){
+  return new Promise(done=>{
+    const ov = document.createElement('div');
+    ov.className = 'del-ov';
+    ov.innerHTML = `<div class="del-box" role="dialog" aria-modal="true">
+      <div class="t">ลบรายงานนี้หรือไม่?</div>
+      <div>${escapeHtmlLite([TEMPLATE_LABELS[doc.tpl] || doc.tpl, doc.customer, 'ทะเบียน ' + (doc.plate||'-')].filter(Boolean).join(' · '))}</div>
+      <div>ผู้ทดสอบ: ${escapeHtmlLite(doc.techName||'-')}</div>
+      <div class="n">จะย้ายไปเก็บที่ "ที่ลบไว้" กู้คืนได้ภายหลัง</div>
+      <div class="b"><button type="button" data-a="0">ยกเลิก</button><button type="button" class="d" data-a="1">ลบ</button></div>
+    </div>`;
+    ov.addEventListener('click', e=>{ const b = e.target.closest('button[data-a]'); if(!b) return; ov.remove(); done(b.dataset.a === '1'); });
+    document.body.appendChild(ov);
+    ov.querySelector('button').focus();
+  });
+}
 async function deleteReportAsAdmin(doc){
-  const tplLabel = TEMPLATE_LABELS[doc.tpl] || doc.tpl || '';
-  const ok = confirm(`ลบรายงานนี้ทิ้งหรือไม่?\n\n${tplLabel} · ${doc.customer||''} · ทะเบียน ${doc.plate||'-'}\nผู้ทดสอบ: ${doc.techName||'-'}\n\nการลบไม่สามารถย้อนกลับได้ (แต่จะถูกบันทึกไว้ในประวัติการเปลี่ยนแปลง)`);
-  if(!ok) return;
+  if(!await confirmDelete(doc)) return;
   try{
-    await _db.collection('qc_report_logs').add({
-      reportId: doc.id, action: 'delete', at: Date.now(),
-      actorUid: currentUser.uid, actorName: (document.getElementById('testerName').textContent || ''),
-      tpl: doc.tpl || '', customer: doc.customer || '', fleet: doc.fleet || '', plate: doc.plate || '',
-      ownerTechName: doc.techName || '', ownerUid: doc.techUid || '',
-      changes: [],
+    const ref = _db.collection('qc_reports').doc(doc.id), logRef = _db.collection('qc_report_logs').doc();
+    await _db.runTransaction(async tx=>{
+      const cur = await tx.get(ref); // อ่านล่าสุดจาก server — สำเนาต้องไม่ใช่ข้อมูลเก่าที่ค้างในหน้า
+      if(!cur.exists) throw new Error('รายงานนี้ถูกลบไปแล้ว');
+      const snapshot = cur.data();
+      tx.set(logRef, reportLogEntry('delete', { ...snapshot, id: doc.id }, { snapshot }));
+      tx.delete(ref);
     });
-    await _db.collection('qc_reports').doc(doc.id).delete();
-    await loadReports();
-    loadChangeLog();
   }catch(e){
     alert('ลบไม่สำเร็จ: ' + e.message);
+    return;
   }
+  document.getElementById('scopeTrash').textContent = '🗑️ ที่ลบไว้';
+  await loadReports();
+  loadChangeLog();
+}
+async function fetchTrash(){
+  const snap = await _db.collection('qc_report_logs').where('trash', '==', true).get();
+  const logs = snap.docs.map(d=>({ logId: d.id, ...d.data() }));
+  const restored = new Set(logs.filter(l=> l.action === 'restore').map(l=> l.restoreOf));
+  return logs.filter(l=> l.action === 'delete' && l.snapshot && !restored.has(l.logId))
+    .map(l=>({ ...l.snapshot, id: l.reportId, _trash: { logId: l.logId, at: l.at || 0, by: l.actorName || '-' } }));
+}
+async function restoreReport(doc, btn){
+  btn.disabled = true; btn.textContent = 'กำลังกู้คืน...';
+  try{
+    const ref = _db.collection('qc_reports').doc(doc.id), logs = _db.collection('qc_report_logs');
+    const delRef = logs.doc(doc._trash.logId), logRef = logs.doc();
+    await _db.runTransaction(async tx=>{
+      const del = await tx.get(delRef), cur = await tx.get(ref);
+      if(cur.exists) throw new Error('มีรายงานใบนี้อยู่ในระบบแล้ว ไม่เขียนทับ');
+      if(!del.exists || !del.data().snapshot) throw new Error('ไม่พบสำเนาของรายงานนี้');
+      const snapshot = del.data().snapshot;
+      tx.set(ref, snapshot);
+      tx.set(logRef, reportLogEntry('restore', { ...snapshot, id: doc.id }, { restoreOf: doc._trash.logId }));
+    });
+  }catch(e){
+    btn.disabled = false; btn.textContent = '↩️ กู้คืน';
+    alert('กู้คืนไม่สำเร็จ: ' + e.message);
+    return;
+  }
+  await loadReports();
+  loadChangeLog();
+}
+function renderTrash(list){
+  const listEl = document.getElementById('list');
+  if(!list.length){
+    listEl.className = '';
+    listEl.innerHTML = histDocs.length ? '<div class="empty">ไม่พบรายงานที่ตรงกับตัวกรอง</div>' : '<div class="empty">ยังไม่มีรายงานที่ลบไว้</div>';
+    return;
+  }
+  listEl.innerHTML = '';
+  listEl.className = '';
+  let lastGroup = null;
+  list.forEach(doc=>{
+    const d = new Date(doc._trash.at), pad = n=> String(n).padStart(2, '0');
+    const group = 'ลบ' + relativeDateLabel(`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`).replace(/^(?=\d)/, 'วันที่ ');
+    if(group !== lastGroup){
+      const h = document.createElement('div');
+      h.className = 'date-group';
+      h.textContent = group;
+      listEl.appendChild(h);
+      lastGroup = group;
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'history-item-wrap';
+    const item = document.createElement('div');
+    item.className = 'history-item trash-card' + (doc.tpl ? ' tpl-' + doc.tpl : '');
+    item.innerHTML = `
+      <div class="hi-row">
+        <div class="hi-icon">${TEMPLATE_ICONS[doc.tpl] || '📄'}</div>
+        <div class="hi-text">
+          <div class="title">${escapeHtmlLite(TEMPLATE_LABELS[doc.tpl] || doc.tpl || '')} ${escapeHtmlLite(doc.customer||'')} <span class="trash-badge">ลบแล้ว</span></div>
+          <div class="meta">ทะเบียน: ${escapeHtmlLite(doc.plate||'-')}${doc.newPlate ? ` → ${escapeHtmlLite(doc.newPlate)}` : ''}</div>
+          <div class="owner">ผู้ทดสอบ: ${escapeHtmlLite(doc.techName||'-')}</div>
+          <div class="trash-by">ลบโดย ${escapeHtmlLite(doc._trash.by)} · ${formatSentAt(doc._trash.at)}</div>
+        </div>
+      </div>
+      <button type="button" class="trash-restore">↩️ กู้คืน</button>`;
+    const btn = item.querySelector('.trash-restore');
+    btn.addEventListener('click', ()=> restoreReport(doc, btn));
+    wrap.appendChild(item);
+    listEl.appendChild(wrap);
+  });
 }
 
 // วันที่/เวลาแบบ พ.ศ.-อิสระ (toLocaleString('th-TH') จะใช้ปี พ.ศ. ทำให้สับสน
