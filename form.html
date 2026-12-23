@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.167.0">
+<meta name="app-version" content="1.168.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -3722,6 +3722,9 @@ const CHECK_PASS_LABEL = {
 function tplHasProblems(tpl){ return true; }
 function isUpgradeLike(tpl){ return tpl === 'upgrade' || tpl === 'convert'; }
 function tplHasOldModel(tpl){ return tpl !== "new_install"; }
+// ③ แก้ไข ของอัปเกรด/เปลี่ยนรูปแบบ = แถวเต็มแบบฟอร์มซ่อม (ของเดิมที่ถอด + ของใหม่ + หมายเหตุ — ผู้ใช้ขอ 2026-12-23)
+// ถอดย้ายคันยังเป็นแถวแก้ไขแบบเดิม (ไม่ลงชีต)
+function isPlainEditRow(row){ return row.section === 'edit' && !isUpgradeLike(state.tpl); }
 
 // ข้อความแสดงผลของแต่ละ checklist item ตอนพรีวิว/การ์ด LINE — แยกกรณี
 // "กล่องเหล็ก" ({has, reason}) ออกจากช่องอื่นๆ (บูลีนล้วน, ใช้ CHECK_PASS_LABEL)
@@ -4859,7 +4862,8 @@ function renderRemoveSections(ctx){
   state.fixes.forEach((row, idx)=>{
     if(row.auto) return; // แถวที่สร้างจากแผง "ของบนรถคันเก่า" (renderMoveSet) — ไม่โชว์ซ้ำในช่องกรอกเอง
     if(row.section === 'edit'){
-      editContainer.appendChild(buildProductHalf(row, idx, ctx));
+      editContainer.appendChild(!isUpgradeLike(state.tpl) ? buildProductHalf(row, idx, ctx)
+        : isFixRowExpanded(row, idx) ? buildFixRowExpanded(row, idx, ctx) : buildFixRowCollapsedSummary(row, idx));
       return;
     }
     if(row.section === 'remove' || row.section === 'pair'){
@@ -5371,7 +5375,7 @@ function fixLine(row){
   const oldLine = oldName ? (row.oldModel === "อื่นๆ (พิมพ์เอง)" ? `- ถอด ${oldName} จำนวน ${qtyN} ตัว` : (removeLineText(row.oldModel, deviceTypeForProduct(row.oldModel) ? row.oldModelVersion : '', qtyN, (row.oldPhoneNo || '').trim()) || `- ถอด ${oldName} จำนวน ${qtyN} ตัว`)) : '';
   if(oldName && name) return `${oldLine}\n- ติดตั้ง ${name}${qtyTag}${deviceIdTag}${chTag}${storageSlotTag}${phoneTag}${ownTag}${extraTag}${remarkTag}`;
   if(name) return `- ติดตั้ง ${name}${qtyTag}${deviceIdTag}${chTag}${storageSlotTag}${phoneTag}${ownTag}${extraTag}${remarkTag}`;
-  if(oldName) return oldLine;
+  if(oldName) return row.section === 'edit' ? oldLine + remarkTag : oldLine; // ③ แก้ไข: ถอดอย่างเดียว + หมายเหตุ — ข้อความต้องไม่หาย
   if(remark) return `- ${remark}`;
   return null;
 }
@@ -5605,7 +5609,7 @@ function buildSheetUpdates(){
           if(storName) updates.push({ plate: state.plate, column: row.storageSlot, value: storName });
         }
         // อุปกรณ์อื่นที่ใส่เพิ่มโดยไม่ได้เลือกรุ่นเก่า/ช่องว่าง (MCR, Intercom, Mic, Buzzer …)
-        if(row.section !== 'edit') pushEquipmentUpdate(updates, state.plate, row);
+        if(!isPlainEditRow(row)) pushEquipmentUpdate(updates, state.plate, row);
         return;
       }
       // เปลี่ยน MDVR ทั้งเครื่อง (คอลัมน์ "Device type") — เขียนผ่าน
@@ -5880,6 +5884,8 @@ function buildUpgradeFixSections(){
   const removeLines = [], installLines = [], editLines = [];
   state.fixes.forEach(row=>{
     if(skipInLineMessage(row)) return;
+    // ③ แก้ไข อยู่ใต้หัวข้อ "แก้ไข" ทั้งแถว (ถอด → ติดตั้ง บรรทัดเดียว เหมือนฟอร์มซ่อม) ไม่แตกไปหัวข้อถอด/ติดตั้ง
+    if(row.section === 'edit'){ const l = markedFixLine(row); if(l) editLines.push(l); return; }
     const line = fixLine(row);
     if(!line) return;
     const hasOld = !!row.oldModel;
@@ -6788,7 +6794,7 @@ function missingChannelRows(){
   const out = [];
   const newPlate = (state.newPlate || '').trim();
   state.fixes.forEach((row, i)=>{
-    if(!row || row.section === 'edit' || !row.product || !rowNeedsChannel(row.product)) return;
+    if(!row || isPlainEditRow(row) || !row.product || !rowNeedsChannel(row.product)) return;
     const pickerShown = state.tpl === 'new_install' || state.tpl === 'repair' || isUpgradeLike(state.tpl) || (state.tpl === 'remove' && newPlate);
     if(!pickerShown || rowChannel(row)) return;
     if(state.tpl !== 'remove' && tplHasOldModel(state.tpl) && row.oldModel
