@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="1.168.0">
+<meta name="app-version" content="1.169.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
@@ -5996,7 +5996,10 @@ function buildEditOnlyMessage(){
 
 // LINE ไม่ต้องมีคำว่า "[ของนอกเหนือรายการ]" (ผู้ใช้ขอ 2026-12-14) — ยังอยู่ในรายงาน/ประวัติ/QC log ตาม fixLine() เดิม
 const LINE_EXTRA_TAG = " [ของนอกเหนือรายการ]";
-function stripLineExtraTag(text){ return String(text).split(LINE_EXTRA_TAG).join(""); }
+// ชื่ออุปกรณ์จาก Stock ที่ลงท้าย "- NEW" (และ "Hand Free NEW") — LINE ไม่ต้องโชว์คำว่า NEW (ผู้ใช้ขอ 2026-12-24)
+// ตัดเฉพาะข้อความ LINE · รายงาน/ชีต Tracking/ตัดสต็อก ยังใช้ชื่อเต็มเหมือนเดิม
+const LINE_NEW_TAG = /(\S)[ \t]*-[ \t]*(?:NEW|New)(?![\w\u0E00-\u0E7F]|[ \t]+[A-Za-z0-9])/g;
+function stripLineExtraTag(text){ return String(text).split(LINE_EXTRA_TAG).join("").replace(LINE_NEW_TAG, "$1").replace(/\bHand Free NEW\b/g, "Hand Free"); }
 function buildMessage(){ return stripLineExtraTag(buildMessageFull()); }
 function buildLineCard(){ const c = buildLineCardFull(); return c == null ? c : JSON.parse(stripLineExtraTag(JSON.stringify(c))); }
 function buildMessageFull(){
