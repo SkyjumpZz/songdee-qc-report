@@ -57,6 +57,12 @@ machines/sessions (not just in chat history).
     the one production endpoint before/after deploying (it's a
     read-only lookup, no write-path risk).
 
+## Edit the LINE message by hand (form v2.1.0, 2026-12-25)
+
+- Last step only: แก้ไข turns the LINE message into a text box. Affects what is sent / copied (`lineMessage()`), never the report fields or Tracking.
+- If the form changes after a manual edit, a notice shows and sending asks first. New / next / opened report clears the edit.
+- `lineTextEdit` on the report keeps the edited full message, so a plain resend uses it again.
+
 ## Desktop layout (v2.0.1, 2026-12-25)
 
 - Pages are centred next to the left menu, up to 1440px wide.
