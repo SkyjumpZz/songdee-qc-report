@@ -57,6 +57,13 @@ machines/sessions (not just in chat history).
     the one production endpoint before/after deploying (it's a
     read-only lookup, no write-path risk).
 
+## New look v2 (2026-12-25)
+
+- Shared `qc-look.css` (loaded after each page's inline style) and `qc-ui.js` (line icons, report card). Bump `?v=` in all four pages whenever either file changes.
+- Phone: bottom menu. Desktop (1000px and up): left menu, report detail panel on the right.
+- Super Admin cards moved to `index.html#settings`.
+- Form shows one step at a time (`data-step` on cards, hidden by CSS); save / LINE / Track logic and field ids unchanged.
+
 ## CH selector now also covers DMS/ADAS, not just Stock's "Camera" category (form.html v1.45.0)
 
 User: screenshot of a locked fix row "DMS Camera V3 (คงเหลือ 17)" with no

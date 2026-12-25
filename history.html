@@ -11,11 +11,11 @@
 (function(){try{if(localStorage.getItem('sd-theme')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
-<meta name="app-version" content="1.15.0">
+<meta name="app-version" content="2.0.0">
 <title>ประวัติรายงาน · SONGDEE GPS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -92,7 +92,7 @@
   @media (prefers-reduced-motion: reduce){
     .ambient-orbs span{animation:none !important;}
   }
-    font-family:'Noto Sans Thai',sans-serif;
+    font-family:Anuphan,sans-serif;
     min-height:100vh;
   }
   ::-webkit-scrollbar{width:10px; height:10px;}
@@ -126,14 +126,14 @@
   .theme-toggle:hover{border-color:var(--accent); color:var(--accent);}
   header .eyebrow{
     display:inline-flex; align-items:center; gap:6px;
-    font-family:'IBM Plex Mono',monospace;
+    font-family:Anuphan,sans-serif;
     font-size:10.5px; letter-spacing:.1em; text-transform:uppercase;
     color:var(--accent); background:rgba(216,25,33,.1);
     border:1px solid rgba(216,25,33,.22); border-radius:var(--r-pill);
     padding:4px 10px; margin-bottom:10px;
   }
   header h1{
-    font-family:'Noto Sans Thai',sans-serif; font-weight:700; font-size:22px; margin:0;
+    font-family:Anuphan,sans-serif; font-weight:700; font-size:22px; margin:0;
     letter-spacing:-.01em;
   }
   .tester-bar{
@@ -240,7 +240,7 @@
   #histMore button{background:var(--bg-panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:9px 18px; font:inherit; cursor:pointer;}
   .page-tabs a, .page-tabs span.tab{
     flex:1; padding:9px 8px; border-radius:var(--r-sm); border:1px solid var(--line-soft);
-    background:var(--bg-panel-2); color:var(--text-dim); font-family:'Noto Sans Thai',sans-serif;
+    background:var(--bg-panel-2); color:var(--text-dim); font-family:Anuphan,sans-serif;
     font-size:13px; font-weight:600; text-align:center; text-decoration:none; cursor:pointer;
     transition:border-color .15s ease, color .15s ease, background .15s ease;
   }
@@ -286,11 +286,11 @@
     content:''; position:absolute; top:0; left:0; bottom:0; width:3px;
     background:var(--card-hue); opacity:.6;
   }
-  .card h2{font-family:'Noto Sans Thai',sans-serif; font-weight:600; font-size:15.5px; margin:0 0 12px;}
+  .card h2{font-family:Anuphan,sans-serif; font-weight:600; font-size:15.5px; margin:0 0 12px;}
   #changeLogRows .log-row{border:1px solid var(--line-soft); border-radius:var(--r-sm); padding:10px 12px; margin-bottom:8px; background:var(--bg-panel-2);}
   #changeLogRows .log-head{display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12.5px; flex-wrap:wrap;}
   #changeLogRows .log-actor{font-weight:600; color:var(--text);}
-  #changeLogRows .log-time{color:var(--text-faint); font-size:11px; font-family:'IBM Plex Mono',monospace;}
+  #changeLogRows .log-time{color:var(--text-faint); font-size:11px; font-family:Anuphan,sans-serif;}
   #changeLogRows .log-subject{font-size:12.5px; color:var(--text-dim); margin-top:5px;}
   #changeLogRows .action-badge{font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:var(--r-pill); text-transform:uppercase; letter-spacing:.03em;}
   #changeLogRows .action-badge.create{background:rgba(61,220,151,.14); color:var(--accent-2); border:1px solid rgba(61,220,151,.3);}
@@ -329,16 +329,15 @@
     .date-group{grid-column:1 / -1;}
   }
 </style>
+<link rel="stylesheet" href="qc-look.css?v=1">
+<script src="qc-ui.js?v=1"></script>
 </head>
-<body>
-
-<div class="ambient-orbs" aria-hidden="true"><span></span><span></span></div>
+<body class="pg-hist">
 
 <header>
   <div class="header-inner">
-    <button class="theme-toggle" id="themeToggleBtn" type="button" onclick="toggleTheme()" title="สลับโหมดขาว/ดำ">🌙</button>
-    <div class="eyebrow">SONGDEE GPS · เทสช่าง</div>
-    <h1>ประวัติรายงาน</h1>
+    <button class="theme-toggle" id="themeToggleBtn" type="button" onclick="toggleTheme()" title="สลับโหมดสว่าง/มืด" aria-label="สลับโหมดสว่างและมืด"></button>
+    <a class="brand" href="index.html"><svg aria-hidden="true" width="26" height="34" viewBox="0 0 26 34"><path d="M13 0c7.2 0 13 5.8 13 13 0 9-13 21-13 21S0 22 0 13C0 5.8 5.8 0 13 0z" fill="#D0121B"/><circle cx="13" cy="13" r="5.5" fill="#fff"/></svg><span><b>SONGDEE GPS</b><small>ตรวจงานช่าง</small></span></a>
     <div class="tester-bar" id="testerBar" style="display:none">
       <span>ผู้ทดสอบ: <span class="who" id="testerName"></span></span>
       <span>
@@ -347,21 +346,24 @@
       </span>
     </div>
     <div class="page-tabs" id="pageTabs" style="display:none">
-      <a href="index.html">Dashboard</a>
-      <a href="form.html">ฟอร์ม</a>
-      <span class="tab active">ประวัติ</span>
+      <a href="index.html"><span data-ic="home" data-size="22"></span>หน้าหลัก</a>
+      <a href="form.html"><span data-ic="edit" data-size="22"></span>ฟอร์ม</a>
+      <a href="history.html" class="active" aria-current="page"><span data-ic="clock" data-size="22"></span>ประวัติ</a>
+      <a href="track.html" class="nav-sa app-hidden"><span data-ic="track" data-size="22"></span>เช็ค Track</a>
+      <a href="index.html#settings" class="nav-sa app-hidden"><span data-ic="gear" data-size="22"></span>ตั้งค่า</a>
     </div>
   </div>
 </header>
 
 <main>
+  <div class="page-top"><div class="page-ttl"><h1 class="page-h">ประวัติรายงาน</h1></div></div>
   <div class="page-tabs scope-toggle app-hidden" id="scopeToggle">
     <span class="tab active" id="scopeMine" onclick="setScope('mine')">รายงานของฉัน</span>
     <span class="tab" id="scopeAll" onclick="setScope('all')">ทั้งหมด (แอดมิน)</span>
-    <span class="tab" id="scopeTrash" onclick="setScope('trash')">🗑️ ที่ลบไว้</span>
+    <span class="tab" id="scopeTrash" onclick="setScope('trash')">ที่ลบไว้</span>
   </div>
   <div class="hf-bar app-hidden" id="histFilters">
-    <input type="search" id="hfSearch" placeholder="🔍 ค้นหา ทะเบียน / ลูกค้า / ช่าง / ผู้ทดสอบ / Fleet" autocomplete="off" oninput="applyHistFilters()">
+    <input type="search" id="hfSearch" placeholder="ค้นหา ทะเบียน / ลูกค้า / ช่าง / ผู้ทดสอบ / Fleet" autocomplete="off" oninput="applyHistFilters()">
     <select id="hfTpl" onchange="applyHistFilters()"><option value="">ทุกประเภทงาน</option></select>
     <select id="hfTester" onchange="applyHistFilters()"><option value="">ผู้ทดสอบทุกคน</option></select>
     <select id="hfSent" onchange="applyHistFilters()"><option value="">ส่ง LINE ทั้งหมด</option><option value="sent">ส่งแล้ว</option><option value="unsent">ยังไม่ส่ง</option><option value="edited">มีการแก้ไข</option></select>
@@ -450,7 +452,6 @@ const _auth = firebase.auth();
 const _db = firebase.firestore();
 
 const TEMPLATE_LABELS = { upgrade:"อัปเกรด", convert:"เปลี่ยนรูปแบบ", new_install:"ติดตั้งใหม่", repair:"ซ่อม", remove:"ถอดย้ายอุปกรณ์" };
-const TEMPLATE_ICONS = { upgrade:"⬆️", convert:"🔄", new_install:"✨", repair:"🛠️", remove:"📤" };
 const ACTION_LABELS = { create:"เพิ่มใหม่", update:"แก้ไข", delete:"ลบ", restore:"กู้คืน" };
 
 let currentUser = null;
@@ -471,7 +472,7 @@ async function loadReportEdits(reportId, el){
     const pad = n=> String(n).padStart(2,'0');
     const t = ms=>{ const d = new Date(ms||0); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
     const html = logs.length
-      ? logs.map(r=> `<div class="ed-h">✏️ แก้ไขโดย ${escapeHtmlLite(r.actorName||'-')} <span class="ed-t">· ${t(r.at)}</span></div><ul>${r.changes.map(c=>`<li>${escapeHtmlLite(c.label)}: <span class="ed-from">${escapeHtmlLite(c.from)}</span> → <b>${escapeHtmlLite(c.to)}</b></li>`).join('')}</ul>`).join('')
+      ? logs.map(r=> `<div class="ed-h">แก้ไขโดย ${escapeHtmlLite(r.actorName||'-')} <span class="ed-t">· ${t(r.at)}</span></div><ul>${r.changes.map(c=>`<li>${escapeHtmlLite(c.label)}: <span class="ed-from">${escapeHtmlLite(c.from)}</span> → <b>${escapeHtmlLite(c.to)}</b></li>`).join('')}</ul>`).join('')
       : '<div class="ed-t">ไม่มีประวัติการแก้ไข</div>';
     _reportEditsCache[reportId] = html;
     el.innerHTML = html;
@@ -497,7 +498,7 @@ function doLogout(){
 
 function syncThemeToggleIcon(){
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-  document.getElementById('themeToggleBtn').textContent = isDark ? '☀️' : '🌙';
+  document.getElementById('themeToggleBtn').innerHTML = qcIcon(isDark ? 'sun' : 'moon', 21);
 }
 function toggleTheme(){
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
@@ -528,6 +529,7 @@ _auth.onAuthStateChanged(async user=>{
     }
     currentUser = user;
     isAdmin = role.role === 'admin';
+    qcShowAdminNav(!!role.superAdmin);
     document.getElementById('testerName').textContent = role.techName;
     document.getElementById('testerBar').style.display = 'flex';
     document.getElementById('pageTabs').style.display = 'flex';
@@ -584,7 +586,7 @@ async function loadReports(more){
       histHasMore = false;
       const from = histDateMs('hfFrom'), to = histDateMs('hfTo', true);
       histDocs = docs.filter(r=> (!from || (r.createdAt||0) >= from) && (!to || (r.createdAt||0) < to));
-      document.getElementById('scopeTrash').textContent = `🗑️ ที่ลบไว้ (${docs.length})`;
+      document.getElementById('scopeTrash').textContent = `ที่ลบไว้ (${docs.length})`;
     } else if(showAll){
       let q = _db.collection('qc_reports');
       const from = histDateMs('hfFrom'), to = histDateMs('hfTo', true);
@@ -631,7 +633,7 @@ function applyHistFilters(){
   document.getElementById('hfCount').textContent = `${list.length} จาก ${histDocs.length} ใบ` + (oldest && viewScope !== 'trash' ? ` · ย้อนถึง ${new Date(oldest).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'})}` : '');
   if(viewScope === 'trash') renderTrash(list); else renderList(list, histShowAll);
   const more = document.getElementById('histMore');
-  more.innerHTML = histHasMore ? `<button type="button" onclick="this.disabled=true;this.textContent='กำลังโหลด...';loadReports(true)">⬇ โหลดเก่ากว่านี้อีก ${HIST_PAGE} ใบ</button>` : (histDocs.length ? '<span class="hf-count">— สุดรายการ —</span>' : '');
+  more.innerHTML = histHasMore ? `<button type="button" onclick="this.disabled=true;this.textContent='กำลังโหลด...';loadReports(true)">โหลดเก่ากว่านี้อีก ${HIST_PAGE} ใบ</button>` : (histDocs.length ? '<span class="hf-count">— สุดรายการ —</span>' : '');
 }
 function clearHistFilters(){
   ['hfSearch','hfTpl','hfTester','hfSent'].forEach(id=>{ document.getElementById(id).value=''; });
@@ -684,7 +686,7 @@ async function deleteReportAsAdmin(doc){
     alert('ลบไม่สำเร็จ: ' + e.message);
     return;
   }
-  document.getElementById('scopeTrash').textContent = '🗑️ ที่ลบไว้';
+  document.getElementById('scopeTrash').textContent = 'ที่ลบไว้';
   await loadReports();
   loadChangeLog();
 }
@@ -709,7 +711,7 @@ async function restoreReport(doc, btn){
       tx.set(logRef, reportLogEntry('restore', { ...snapshot, id: doc.id }, { restoreOf: doc._trash.logId }));
     });
   }catch(e){
-    btn.disabled = false; btn.textContent = '↩️ กู้คืน';
+    btn.disabled = false; btn.textContent = 'กู้คืน';
     alert('กู้คืนไม่สำเร็จ: ' + e.message);
     return;
   }
@@ -739,18 +741,14 @@ function renderTrash(list){
     const wrap = document.createElement('div');
     wrap.className = 'history-item-wrap';
     const item = document.createElement('div');
-    item.className = 'history-item trash-card' + (doc.tpl ? ' tpl-' + doc.tpl : '');
+    item.className = 'rp trash-card';
     item.innerHTML = `
-      <div class="hi-row">
-        <div class="hi-icon">${TEMPLATE_ICONS[doc.tpl] || '📄'}</div>
-        <div class="hi-text">
-          <div class="title">${escapeHtmlLite(TEMPLATE_LABELS[doc.tpl] || doc.tpl || '')} ${escapeHtmlLite(doc.customer||'')} <span class="trash-badge">ลบแล้ว</span></div>
-          <div class="meta">ทะเบียน: ${escapeHtmlLite(doc.plate||'-')}${doc.newPlate ? ` → ${escapeHtmlLite(doc.newPlate)}` : ''}</div>
-          <div class="owner">ผู้ทดสอบ: ${escapeHtmlLite(doc.techName||'-')}</div>
-          <div class="trash-by">ลบโดย ${escapeHtmlLite(doc._trash.by)} · ${formatSentAt(doc._trash.at)}</div>
-        </div>
+      <div class="rp-head" style="padding:0;cursor:default;background:none">
+        ${qcPlateHtml(doc)}
+        <span class="rp-main"><b>${escapeHtmlLite(TEMPLATE_LABELS[doc.tpl] || doc.tpl || '')}</b><span>${escapeHtmlLite(doc.customer||'-')}</span><span>ผู้ทดสอบ ${escapeHtmlLite(doc.techName||'-')}</span></span>
       </div>
-      <button type="button" class="trash-restore">↩️ กู้คืน</button>`;
+      <div class="trash-by">ลบโดย ${escapeHtmlLite(doc._trash.by)} · ${formatSentAt(doc._trash.at)}</div>
+      <button type="button" class="trash-restore">กู้คืน</button>`;
     const btn = item.querySelector('.trash-restore');
     btn.addEventListener('click', ()=> restoreReport(doc, btn));
     wrap.appendChild(item);
@@ -797,30 +795,24 @@ function trackStatusSummary(doc){
         : (r.error || 'ไม่ทราบสาเหตุ');
       return `<li><b>${escapeHtmlLite(TRACK_STEP_LABELS[k]||k)}</b> — ${escapeHtmlLite(why)}</li>`;
     });
-    trackLine = '⚠️ Track ไม่สำเร็จบางรายการ' + atStr + `<ul class="tr-fail">${fails.join('')}</ul>`;
+    trackLine = 'ลง Tracking ไม่สำเร็จบางรายการ' + atStr + `<ul class="tr-fail">${fails.join('')}</ul>`;
     trackClass = 'warn';
   }
-  else { trackLine = '✅ Track สำเร็จ' + atStr; trackClass = 'ok'; }
+  else { trackLine = 'ลง Tracking แล้ว' + atStr; trackClass = 'ok'; }
 
   let issueLine = null, issueClass = '';
   if(tr.issueClose){
     if(tr.issueClose.ok){
       const tickets = (tr.issueClose.tickets||[]).join(', ');
-      issueLine = `✅ ปิด Issue แล้ว${tickets ? ' (' + escapeHtmlLite(tickets) + ')' : ''}`;
+      issueLine = `ปิด Issue แล้ว${tickets ? ' (' + escapeHtmlLite(tickets) + ')' : ''}`;
       issueClass = 'ok';
     } else {
-      issueLine = `⚠️ ปิด Issue ไม่สำเร็จ: ${escapeHtmlLite(tr.issueClose.error || '')}`;
+      issueLine = `ปิด Issue ไม่สำเร็จ: ${escapeHtmlLite(tr.issueClose.error || '')}`;
       issueClass = 'warn';
     }
   }
   return { trackLine, trackClass, issueLine, issueClass };
 }
-
-// เมนู ⋮ ของแต่ละการ์ด — เปิดได้ทีละอันเท่านั้น และปิดเองเมื่อคลิกนอกเมนู
-function closeAllHiMenus(){
-  document.querySelectorAll('.hi-menu').forEach(m=> m.classList.add('app-hidden'));
-}
-document.addEventListener('click', closeAllHiMenus);
 
 // "วันนี้"/"เมื่อวาน" instead of a bare date — doc.date is already YYYY-MM-DD
 // (same format used to build today's/yesterday's comparison strings), so a
@@ -855,77 +847,17 @@ function renderList(list, showAdmin){
       lastGroup = group;
     }
     const tplLabel = TEMPLATE_LABELS[doc.tpl] || doc.tpl || '';
-    const tplIcon = TEMPLATE_ICONS[doc.tpl] || '📄';
-    const editHref = `form.html?report=${encodeURIComponent(doc.id)}`;
-    const resendHref = `form.html?report=${encodeURIComponent(doc.id)}&autosend=1`;
-    const retrackHref = `form.html?report=${encodeURIComponent(doc.id)}&retrack=1`;
-    const sentBadge = doc.lineSentAt
-      ? `<span class="hi-sent-badge sent">✓ ส่งแล้ว</span>`
-      : `<span class="hi-sent-badge unsent">ยังไม่ส่ง LINE</span>`;
-    const sentStatusText = doc.lineSentAt
-      ? `ส่งเข้า LINE แล้ว — ${formatSentAt(doc.lineSentAt)}`
-      : 'ยังไม่เคยส่งเข้า LINE';
-    const { trackLine, trackClass, issueLine, issueClass } = trackStatusSummary(doc);
-    const ownerLine = showAdmin ? `<div class="owner">ผู้ทดสอบ: ${escapeHtmlLite(doc.techName||'-')}</div>` : '';
-    // ถอดย้ายอุปกรณ์ — doc.plate คือทะเบียนเก่า (คันที่ถอดออกมา) เลเบลให้ชัด
-    // กว่า "ทะเบียน" เฉยๆ และโชว์ทะเบียนใหม่ด้วยถ้ามี (ดู form.html's dual-plate)
-    const plateMeta = (doc.tpl === 'remove')
-      ? `ทะเบียนเก่า: ${escapeHtmlLite(doc.plate||'-')}${doc.newPlate ? ` → ใหม่: ${escapeHtmlLite(doc.newPlate)}` : ''}`
-      : `ทะเบียน: ${escapeHtmlLite(doc.plate||'-')}`;
-
     const wrap = document.createElement('div');
     wrap.className = 'history-item-wrap';
-    const item = document.createElement('div');
-    item.className = 'history-item' + (doc.tpl ? ' tpl-' + doc.tpl : '');
-    item.innerHTML = `
-      <a class="hi-link" href="${editHref}">
-        <div class="hi-row">
-          <div class="hi-icon">${tplIcon}</div>
-          <div class="hi-text">
-            <div class="title">${escapeHtmlLite(tplLabel)} ${escapeHtmlLite(doc.customer||'')} ${sentBadge}${(doc.updatedAt && doc.createdAt && doc.updatedAt - doc.createdAt > 60000) ? ' <span class="hi-sent-badge edited">✏️ แก้ไขแล้ว</span>' : ''}</div>
-            <div class="meta">${plateMeta}</div>
-            ${ownerLine}
-          </div>
-        </div>
-      </a>
-      <button type="button" class="hi-expand-btn" title="ดูสถานะ Track/Issue">▾</button>
-      <button type="button" class="hi-menu-btn" title="ตัวเลือกเพิ่มเติม">⋮</button>
-      <div class="hi-menu app-hidden">
-        <div class="hi-menu-status">${escapeHtmlLite(sentStatusText)}</div>
-        <a class="hi-menu-item" href="${resendHref}">📤 ส่งเข้า LINE อีกครั้ง</a>
-        <a class="hi-menu-item" href="${editHref}">✏️ แก้ไขรายงาน</a>
-      </div>
-      <div class="hi-expand app-hidden">
-        <div class="hi-edits"></div>
-        ${issueLine ? `<div class="${issueClass}">${issueLine}</div>` : ''}
-        <div class="${trackClass}">${trackLine}</div>
-        <a class="hi-retrack-btn" href="${retrackHref}">🔄 Track ให้ใหม่อีกครั้ง</a>
-      </div>
-    `;
-    item.querySelector('.hi-menu-btn').addEventListener('click', e=>{
-      e.preventDefault(); e.stopPropagation();
-      const menu = item.querySelector('.hi-menu');
-      const willShow = menu.classList.contains('app-hidden');
-      closeAllHiMenus();
-      menu.classList.toggle('app-hidden', !willShow);
-    });
-    item.querySelector('.hi-expand-btn').addEventListener('click', e=>{
-      e.preventDefault(); e.stopPropagation();
-      const panel = item.querySelector('.hi-expand');
-      const btn = item.querySelector('.hi-expand-btn');
-      const willShow = panel.classList.contains('app-hidden');
-      panel.classList.toggle('app-hidden', !willShow);
-      btn.classList.toggle('open', willShow);
-      if(willShow) loadReportEdits(doc.id, panel.querySelector('.hi-edits'));
-    });
-    item.querySelector('.hi-retrack-btn').addEventListener('click', e=>{ e.stopPropagation(); });
+    const item = qcReportCard(doc, tplLabel);
     wrap.appendChild(item);
     if(showAdmin){
       const delBtn = document.createElement('button');
       delBtn.className = 'del-btn';
       delBtn.type = 'button';
       delBtn.title = 'ลบรายงาน';
-      delBtn.textContent = '🗑️';
+      delBtn.innerHTML = qcIcon('trash', 20) + '<span class="del-txt">ลบรายงานนี้</span>';
+      delBtn.setAttribute('aria-label', 'ลบรายงาน');
       delBtn.onclick = (e)=>{ e.preventDefault(); e.stopPropagation(); deleteReportAsAdmin(doc); };
       wrap.appendChild(delBtn);
     }
