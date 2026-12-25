@@ -211,6 +211,7 @@ body.pg-form{padding-bottom:190px;}
 .fix-entry input, .fix-entry select, .fix-entry textarea{background-color:var(--bg-panel);}
 .btn-remove{width:48px; height:48px; font-size:20px; background:var(--bg-panel); color:var(--text-dim);}
 .btn-remove:hover{background:var(--brand-soft);}
+.fix-entry > .btn-remove[style*="absolute"]{top:6px !important; right:6px !important; width:44px; height:44px;}
 .remove-subsection{margin-top:22px;} .remove-subsection-title{font-size:16px; font-weight:700; color:var(--text);}
 .move-seg button{min-height:44px; font-size:14px;} .move-row .nm{font-size:15px;}
 .move-seg button.on.mv{background:var(--ok-soft); color:var(--accent-2);} .move-seg button.on.rm{background:var(--brand-soft);}
@@ -246,6 +247,7 @@ body.pg-form{padding-bottom:190px;}
 .actionbar[data-cur="4"] .only-next{display:none;} .actionbar:not([data-cur="4"]) .only-send{display:none !important;}
 .actionbar[data-cur="1"] #untrackedWarning, .actionbar[data-cur="3"] #untrackedWarning{display:none;}
 @media (max-width:999px){ .pg-form #pageTabs{display:none;} }
+@media (min-width:1000px){ .tester-bar .phone-nav{display:none;} }
 @media (min-width:1000px){
   .pg-form #pageTabs{order:0; gap:2px;}
   .pg-form main{max-width:884px; padding-top:0;} .form-top{padding-top:22px;}
