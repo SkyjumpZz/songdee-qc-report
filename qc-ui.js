@@ -94,3 +94,22 @@ function qcReportCard(doc, label, opts){
   });
   return el;
 }
+
+/* บันทึกการส่ง LINE (qc_report_logs action "send" — ฟอร์มเขียนทุกครั้งที่กดส่ง) */
+const QC_SEND_RESULT = { sent:'เข้า LINE แล้ว', sent_no_photo:'เข้า LINE แล้ว แต่รูปไม่ครบ', failed:'ส่งไม่สำเร็จ', cancelled:'ยกเลิกก่อนส่ง', interrupted:'ค้างกลางทาง' };
+function qcSendLogText(r){
+  const e = escapeHtmlLite, p = r.photos || {}, out = [];
+  if(r.reason) out.push(`<div>${e(r.reason)}</div>`);
+  if(r.result === 'interrupted' || r.result === 'failed') out.push(`<div>หยุดที่ขั้น: ${e(r.step || '-')}</div>`);
+  if(p.total) out.push(`<div>รูปขึ้น Drive ${p.uploaded || 0}/${p.total}${(p.errors || []).length ? ' · ' + e([...new Set(p.errors)].join(' · ')) : ''}${p.notReady ? ` · รูปเปิดช้า ${p.notReady} รูป` : ''}</div>`);
+  else out.push('<div>ไม่มีรูป</div>');
+  (r.groups || []).forEach(g=> out.push(`<div>${e(g.group)}: ${g.ok ? 'ถึงแล้ว' : 'ไม่ถึง'}${g.note ? ' · ' + e(g.note) : ''}</div>`));
+  out.push(`<div class="ed-t">${e(r.device || '')} · v${e(r.version || '')} · ใช้เวลา ${Math.round((r.tookMs || 0) / 1000)} วิ${r.edited ? ' · แก้ข้อความเอง' : ''}</div>`);
+  return out.join('');
+}
+function qcSendLogsHtml(all, fmt){
+  const logs = all.filter(r=> r.action === 'send').sort((a,b)=> (b.at||0) - (a.at||0));
+  if(!logs.length) return '';
+  return `<div class="ed-h">บันทึกการส่ง LINE</div>` + logs.slice(0, 10).map(r=>
+    `<div class="send-log ${/^sent/.test(r.result) ? (r.result === 'sent' ? 'ok' : 'warn') : 'bad'}"><b>${escapeHtmlLite(QC_SEND_RESULT[r.result] || r.result)}</b> <span class="ed-t">· ${fmt(r.at)} · ${escapeHtmlLite(r.actorName || '-')}</span>${qcSendLogText(r)}</div>`).join('');
+}

@@ -12,7 +12,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>Dashboard · SONGDEE GPS</title>
-<meta name="app-version" content="2.0.1">
+<meta name="app-version" content="2.1.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -594,8 +594,8 @@
     .date-group{grid-column:1 / -1;}
   }
 </style>
-<link rel="stylesheet" href="qc-look.css?v=3">
-<script src="qc-ui.js?v=1"></script>
+<link rel="stylesheet" href="qc-look.css?v=4">
+<script src="qc-ui.js?v=2"></script>
 </head>
 <body class="pg-home">
 
@@ -968,13 +968,14 @@ async function loadReportEdits(reportId, el){
   el.innerHTML = '<div class="ed-t">กำลังโหลดประวัติแก้ไข…</div>';
   try{
     const snap = await _db.collection('qc_report_logs').where('reportId', '==', reportId).get();
-    const logs = snap.docs.map(d=>d.data()).filter(r=> r.action === 'update' && Array.isArray(r.changes) && r.changes.length)
+    const allLogs = snap.docs.map(d=>d.data());
+    const logs = allLogs.filter(r=> r.action === 'update' && Array.isArray(r.changes) && r.changes.length)
       .sort((a,b)=>(b.at||0)-(a.at||0));
     const pad = n=> String(n).padStart(2,'0');
     const t = ms=>{ const d = new Date(ms||0); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-    const html = logs.length
+    const html = qcSendLogsHtml(allLogs, t) + (logs.length
       ? logs.map(r=> `<div class="ed-h">แก้ไขโดย ${escapeHtmlLite(r.actorName||'-')} <span class="ed-t">· ${t(r.at)}</span></div><ul>${r.changes.map(c=>`<li>${escapeHtmlLite(c.label)}: <span class="ed-from">${escapeHtmlLite(c.from)}</span> → <b>${escapeHtmlLite(c.to)}</b></li>`).join('')}</ul>`).join('')
-      : '<div class="ed-t">ไม่มีประวัติการแก้ไข</div>';
+      : '<div class="ed-t">ไม่มีประวัติการแก้ไข</div>');
     _reportEditsCache[reportId] = html;
     el.innerHTML = html;
   }catch(e){

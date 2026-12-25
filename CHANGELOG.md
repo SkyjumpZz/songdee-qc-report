@@ -57,6 +57,15 @@ machines/sessions (not just in chat history).
     the one production endpoint before/after deploying (it's a
     read-only lookup, no write-path risk).
 
+## Photos required, safer sending, send log (form v2.2.0, 2026-12-25)
+
+- At least one photo is required (not for plain resends or old reports saved without photos).
+- The form no longer auto-reloads for a new version while a report is being filled in or sent.
+- Send waits for photos still being read, retries uploads 3 times, and stops with the reason instead of sending silently without photos. Photos 5-6 go in a second LINE push.
+- After a partial failure, retry only goes to groups that did not get the message.
+- Every send writes one `qc_report_logs` entry (action `send`): result, step, reason, photos, per-group LINE answer. Kept in localStorage while sending, so a closed page is logged as `interrupted` next time.
+- Shown in the report detail (dashboard / history) and the admin change log.
+
 ## Edit the LINE message by hand (form v2.1.0, 2026-12-25)
 
 - Last step only: แก้ไข turns the LINE message into a text box. Affects what is sent / copied (`lineMessage()`), never the report fields or Tracking.
