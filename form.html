@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="2.1.0">
+<meta name="app-version" content="2.2.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -693,8 +693,8 @@
     .photo-grid{grid-template-columns:repeat(4, 1fr);}
   }
 </style>
-<link rel="stylesheet" href="qc-look.css?v=3">
-<script src="qc-ui.js?v=1"></script>
+<link rel="stylesheet" href="qc-look.css?v=4">
+<script src="qc-ui.js?v=2"></script>
 </head>
 <body class="pg-form">
 
@@ -1187,6 +1187,7 @@ _auth.onAuthStateChanged(async user=>{
     loadReportFromUrlIfAny();
     loadPlateSuggestions();
     loadCustomerFleetSuggestions();
+    flushSendLogs(); // not awaited — log การส่งที่ค้างในเครื่อง
   }catch(e){
     alert('โหลดข้อมูลสิทธิ์ไม่สำเร็จ: ' + e.message);
     await _auth.signOut();
@@ -5127,13 +5128,25 @@ async function compressPhotoFile(file){
   return { previewUrl: outDataUrl, mimeType: 'image/jpeg', base64: outDataUrl.split(',')[1] || '' };
 }
 
-async function onPhotoFilesSelected(fileList){
-  const files = Array.from(fileList || []).filter(f=> f.type.startsWith('image/'));
+// อ่าน/ย่อรูปทีละชุดต่อคิวกัน — sendToLine() รอคิวนี้ก่อนส่ง (เดิมกดส่งระหว่างกำลังย่อรูป รูปนั้นหายเงียบๆ)
+let photoReadQueue = Promise.resolve();
+function onPhotoFilesSelected(fileList){
+  const all = Array.from(fileList || []); // ต้องคัดลอกทันที ช่องเลือกไฟล์ถูกล้างต่อจากนี้
+  const forState = state;
+  photoReadQueue = photoReadQueue.then(()=> addPhotoFiles(all, forState)).catch(e=> console.error('[Photo read]', e));
+  return photoReadQueue;
+}
+async function addPhotoFiles(all, forState){
+  if(state !== forState) return; // เปลี่ยนไปทำรายงานใบอื่นแล้ว
+  // มือถือบางรุ่นไม่บอกชนิดไฟล์ — ดูจากนามสกุล/ลองเปิดเป็นรูปแทนการตัดทิ้งเงียบๆ
+  const files = all.filter(f=> f.type ? f.type.startsWith('image/') : (!/\.\w+$/.test(f.name || '') || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name)));
+  if(all.length > files.length) showToast('บางไฟล์ไม่ใช่รูปภาพ จึงไม่ได้แนบ');
   const room = MAX_PHOTOS - state.photos.length;
   if(room <= 0){ showToast(`แนบรูปได้สูงสุด ${MAX_PHOTOS} รูปต่อรายงาน`); return; }
   const toAdd = files.slice(0, room);
   if(files.length > toAdd.length) showToast(`แนบได้สูงสุด ${MAX_PHOTOS} รูป — เพิ่มให้ ${toAdd.length} รูปแรกเท่านั้น`);
   for(const file of toAdd){
+    if(state !== forState) return;
     const photo = { id: makePhotoId(), name: file.name || 'photo.jpg', previewUrl: null, base64: null, mimeType: null, driveUrl: null, uploading: false, error: null };
     state.photos.push(photo);
     renderPhotos();
@@ -5145,11 +5158,13 @@ async function onPhotoFilesSelected(fileList){
     }
     renderPhotos();
   }
+  updatePreview();
 }
 
 function removePhoto(id){
   state.photos = state.photos.filter(p=> p.id !== id);
   renderPhotos();
+  updatePreview();
 }
 
 function renderPhotos(){
@@ -5182,7 +5197,7 @@ function renderPhotos(){
     grid.appendChild(cell);
   });
   document.getElementById('addPhotoBtn').disabled = state.photos.length >= MAX_PHOTOS;
-  document.getElementById('photoHint').textContent = `${state.photos.length}/${MAX_PHOTOS} รูป (ไม่บังคับ) — ลากรูปมาวาง หรือ Ctrl+V ก็ได้`;
+  document.getElementById('photoHint').textContent = `${state.photos.length}/${MAX_PHOTOS} รูป${photoRequired() ? ' (ต้องมีอย่างน้อย 1 รูป)' : ''} — ลากรูปมาวาง หรือ Ctrl+V ก็ได้`;
 }
 
 document.getElementById('photoInput').addEventListener('change', e=>{
@@ -5230,9 +5245,10 @@ document.addEventListener('paste', e=>{
 
 async function uploadPhotoToDrive(photo){
   photo.uploading = true; photo.error = null; renderPhotos();
+  const ctl = new AbortController(), timer = setTimeout(()=> ctl.abort(), 60000);
   try{
     const res = await authFetch(DRIVE_ENDPOINT + '/upload', {
-      method: 'POST',
+      method: 'POST', signal: ctl.signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         // วันที่_ทะเบียน_ลำดับรูป.jpg — อ่านออกว่าเป็นรูปของรายงานไหน แทนที่
@@ -5254,9 +5270,11 @@ async function uploadPhotoToDrive(photo){
     if(data.folderUrl) state.driveFolderUrl = data.folderUrl;
     photo.base64 = null; // อัปโหลดสำเร็จแล้ว ไม่ต้องเก็บ base64 ซ้ำในหน่วยความจำอีก
   }catch(e){
-    photo.error = 'อัปโหลดไม่สำเร็จ: ' + e.message;
+    const why = e.name === 'AbortError' ? 'หมดเวลารอ (เน็ตช้า)' : /Failed to fetch|NetworkError|Load failed/i.test(e.message) ? 'เน็ตหลุดหรือเชื่อมต่อไม่ได้' : e.message;
+    photo.error = 'อัปโหลดไม่สำเร็จ: ' + why;
     throw e;
   }finally{
+    clearTimeout(timer);
     photo.uploading = false; renderPhotos();
   }
 }
@@ -5273,10 +5291,35 @@ async function uploadPendingPhotos(){
   const pending = state.photos.filter(p=> !p.driveUrl && p.base64);
   const uploaded = [];
   for(const photo of pending){
-    try{ await uploadPhotoToDrive(photo); uploaded.push(photo); }
-    catch(e){ console.error('[Photo upload]', photo.name, e); }
+    for(let attempt = 1; attempt <= 3; attempt++){
+      try{ await uploadPhotoToDrive(photo); uploaded.push(photo); break; }
+      catch(e){
+        console.error('[Photo upload]', photo.name, attempt, e);
+        if(attempt < 3) await new Promise(r=> setTimeout(r, 1200 * attempt));
+      }
+    }
   }
   return uploaded;
+}
+// รูปที่เพิ่งอัปโหลด Google Drive ยังสร้างภาพไม่เสร็จทันที ถ้า LINE มาดึงก่อนจะขึ้นเป็นรูปเสีย —
+// ลองเปิดดูเองให้ได้ก่อนค่อยส่ง (รอรวมไม่เกินราว 12 วิ ไม่ได้ก็ส่งต่อ แล้วจดลง log)
+async function waitPhotoReady(url){
+  const until = Date.now() + 12000;
+  for(let i = 0; Date.now() < until; i++){
+    const ok = await Promise.race([
+      loadImageEl(url + (i ? '&retry=' + i : '')).then(()=> true, ()=> false),
+      new Promise(r=> setTimeout(()=> r(false), 5000)),
+    ]);
+    if(ok) return true;
+    await new Promise(r=> setTimeout(r, 1000));
+  }
+  return false;
+}
+// บังคับแนบรูปอย่างน้อย 1 รูป (ผู้ใช้ขอ 2026-12-25) — ยกเว้นส่งซ้ำแบบไม่แก้ และใบเก่าที่ไม่มีรูปมาแต่แรก
+const PHOTO_MISSING_TEXT = 'รูปอย่างน้อย 1 รูป';
+function photoRequired(){
+  if(isQuickResend) return false;
+  return !(currentReportId && originalReportDoc && !(originalReportDoc.photos || []).length);
 }
 
 function problemLine(row){
@@ -6277,6 +6320,7 @@ function getMissingFields(){
   // it would hard-block every ติดตั้งใหม่ submission until that deploy
   // happens. Add `if(state.tpl === 'new_install' && !state.mdvrImei)
   // missing.push(...)` here once that backend is confirmed live.
+  if(photoRequired() && !state.photos.some(p=> p.driveUrl || p.base64)) missing.push(PHOTO_MISSING_TEXT);
   return missing;
 }
 
@@ -6301,6 +6345,7 @@ function checkAllSimpleItems(){
   updatePreview();
 }
 function qcStepOfMissing(m){
+  if(m === PHOTO_MISSING_TEXT) return 4;
   if(/ทะเบียน|วันที่/.test(m)) return 1;
   if(STICKERS.some(s=> s.text === m)) return 3;
   if((TEMPLATES[state.tpl].checklist || []).some(i=> m === i.text || m.startsWith(i.text + ' '))) return 3;
@@ -6310,7 +6355,7 @@ let _qcMissingFirstStep = 0;
 function updateQcSteps(missing){
   const nav = document.getElementById('qcSteps');
   if(!nav) return;
-  const by = {1:[],2:[],3:[]};
+  const by = {1:[],2:[],3:[],4:[]};
   missing.forEach(m=> by[qcStepOfMissing(m)].push(m));
   const ckTotal = STICKERS.length + (TEMPLATES[state.tpl].checklist || []).length;
   const photoCount = (state.photos || []).length;
@@ -6318,7 +6363,7 @@ function updateQcSteps(missing){
     { n:1, label:'งาน', miss: by[1].length, pct: by[1].length ? 0.34 : 1 },
     { n:2, label:'สิ่งที่ทำ', miss: by[2].length, pct: by[2].length ? 0.34 : 1 },
     { n:3, label:'ตรวจสอบ', miss: by[3].length, pct: ckTotal ? (ckTotal - by[3].length) / ckTotal : 1 },
-    { n:4, label:'รูป / ส่ง', miss: 0, pct: photoCount ? 1 : 0, note: photoCount ? `${photoCount} รูป` : 'ไม่บังคับ' },
+    { n:4, label:'รูป / ส่ง', miss: by[4].length, pct: photoCount ? 1 : 0, note: photoCount ? `${photoCount} รูป` : (by[4].length ? 'ต้องมีรูป' : 'ไม่บังคับ') },
   ];
   const firstMiss = steps.find(st=> st.miss);
   _qcMissingFirstStep = firstMiss ? firstMiss.n : 0;
@@ -6361,8 +6406,8 @@ function jumpToFirstMissing(){ if(_qcMissingFirstStep) jumpToQcStep(_qcMissingFi
 // base = ข้อความจากฟอร์มตอนที่แก้ ใช้ดูว่าฟอร์มเปลี่ยนไปหลังแก้หรือยัง
 let lineTextEdit = null; // null = ใช้ข้อความจากฟอร์ม · {text, base}
 let lineTextEditing = false;
-function lineMessage(){ return lineTextEdit ? lineTextEdit.text : buildMessage(); }
-function lineTextIsStale(){ return !!lineTextEdit && lineTextEdit.base !== buildMessage(); }
+function lineMessage(){ const again = lineRetry(); return again ? again.text : (lineTextEdit ? lineTextEdit.text : buildMessage()); }
+function lineTextIsStale(){ return !!lineTextEdit && !lineRetry() && lineTextEdit.base !== buildMessage(); }
 function clearLineTextEdit(){ lineTextEdit = null; lineTextEditing = false; }
 function renderLineText(){
   const $ = id=> document.getElementById(id);
@@ -6420,7 +6465,7 @@ function updatePreview(){
     btn.disabled = true;
   } else {
     badge.textContent = '';
-    btn.disabled = false;
+    btn.disabled = qcSending;
   }
 }
 
@@ -6886,9 +6931,108 @@ function untrackableFixRows(){
   return out;
 }
 
+// ===== บันทึกการส่งทุกครั้ง (ผู้ใช้ขอ 2026-12-25) =====
+// 1 ครั้งที่กดส่ง = 1 แถวใน qc_report_logs (action "send"): สำเร็จ/ไม่สำเร็จ, หยุดที่ขั้นไหน, เพราะอะไร, รูปขึ้นกี่รูป, แต่ละกลุ่ม LINE ตอบว่าอะไร
+// ระหว่างส่งจดไว้ในเครื่องก่อน — ถ้าหน้าเว็บถูกปิด/โหลดใหม่กลางทาง เปิดครั้งหน้าจะส่งขึ้นเป็น "ค้างกลางทาง"
+let qcSending = false;
+let qcSentEpoch = null;      // reportEpoch ของใบที่ส่งสำเร็จแล้ว
+// รอบส่งล่าสุดของใบนี้ — ถ้าส่งไม่สำเร็จแล้วกดใหม่โดยไม่ได้แก้อะไร ใช้ข้อความเดิม และไม่ส่งซ้ำกลุ่มที่ได้รับแล้ว
+let qcLineDone = null;       // {epoch, sig, text, keys, ...}
+function lineSig(){ return JSON.stringify([{ ...state, photos: state.photos.map(p=> p.id), driveFolderUrl: null }, lineTextEdit && lineTextEdit.text]); }
+function lineRetry(){ return qcLineDone && qcLineDone.epoch === reportEpoch && qcSentEpoch !== reportEpoch && qcLineDone.sig === lineSig() ? qcLineDone : null; }
+const SEND_LOG_KEY = 'qc_send_logs';
+const sendLogTab = Math.random().toString(36).slice(2);
+const sendLogTabPrev = (()=>{ try{ const p = sessionStorage.getItem('qc_send_tab'); sessionStorage.setItem('qc_send_tab', sendLogTab); return p; }catch(e){ return null; } })();
+function readSendLogs(){ try{ return JSON.parse(localStorage.getItem(SEND_LOG_KEY) || '{}') || {}; }catch(e){ return {}; } }
+function stashSendLog(id, entry){
+  try{
+    const all = readSendLogs();
+    if(entry) all[id] = entry; else delete all[id];
+    localStorage.setItem(SEND_LOG_KEY, JSON.stringify(all));
+  }catch(e){ /* เครื่องเก็บไม่ได้ — log ยังส่งขึ้น server ตอนจบตามปกติ */ }
+}
+function startSendLog(){
+  const id = 'send_' + makePhotoId();
+  const t0 = Date.now();
+  const log = { reportId: currentReportId || '', action: 'send', at: t0, actorUid: tester.uid, actorName: tester.techName || '',
+    tpl: state.tpl || '', customer: state.customer || '', fleet: state.fleet || '', plate: state.plate || state.newPlate || state.trailerPlate || '',
+    changes: [], result: '', step: 'เริ่มส่ง', reason: '', groups: [], photos: { total: state.photos.length, uploaded: 0, errors: [], notReady: 0 },
+    edited: !!lineTextEdit, resend: isResendOfExistingReport, version: APP_VERSION, device: /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'มือถือ' : 'คอม', tookMs: 0 };
+  const save = done=> stashSendLog(id, { log, done, tab: sendLogTab, at: Date.now() });
+  save(false);
+  return {
+    log,
+    step(name){ log.step = name; log.tookMs = Date.now() - t0; if(currentReportId) log.reportId = currentReportId; save(false); },
+    fail(reason){ log.result = 'failed'; log.reason = String(reason || '').slice(0, 500); },
+    cancel(reason){ log.result = 'cancelled'; log.reason = reason; },
+    finish(){ log.tookMs = Date.now() - t0; if(currentReportId) log.reportId = currentReportId; if(!log.result) this.fail('จบโดยไม่ทราบสาเหตุ'); save(true); return pushSendLog(id, log); },
+  };
+}
+async function pushSendLog(id, log){
+  try{
+    await Promise.race([
+      _db.collection('qc_report_logs').doc(id).set(log),
+      new Promise((_, no)=> setTimeout(()=> no(new Error('timeout')), 15000)),
+    ]);
+    stashSendLog(id, null);
+  }catch(e){
+    console.error('[send log]', e);
+    // log เขียนทับไม่ได้ (rules) — permission-denied ตอนส่งซ้ำแปลว่ารอบก่อนขึ้นไปแล้ว
+    if(e.code === 'permission-denied') stashSendLog(id, null);
+  }
+}
+async function flushSendLogs(){
+  const all = readSendLogs(), now = Date.now();
+  for(const [id, x] of Object.entries(all)){
+    if(!x || !x.log || now - x.at > 14 * 86400000){ stashSendLog(id, null); continue; }
+    if(x.log.actorUid !== tester.uid) continue; // ของบัญชีอื่นในเครื่องเดียวกัน รอเจ้าของล็อกอิน
+    if(!x.done){
+      if(x.tab === sendLogTab || (x.tab !== sendLogTabPrev && now - x.at < 30 * 60000)) continue; // แท็บอื่นอาจกำลังส่งอยู่
+      x.log.result = 'interrupted';
+      x.log.reason = 'หน้าเว็บถูกปิดหรือโหลดใหม่ระหว่างส่ง';
+    }
+    await pushSendLog(id, x.log);
+  }
+}
+function lineFailReason(r){
+  if(!r.status) return 'เน็ตหลุดหรือเชื่อมต่อ LINE ไม่ได้';
+  if(r.status === 401) return 'บัญชีนี้ไม่ผ่านการตรวจสิทธิ์ส่ง LINE (401)';
+  const st = r.lineStatus || r.status, d = r.detail ? ' — ' + r.detail : '';
+  if(st === 429) return 'LINE จำกัดจำนวนข้อความ (429)' + d;
+  if(st === 400) return 'LINE ไม่รับข้อความ/กลุ่มนี้ (400) อาจเพราะบอทไม่ได้อยู่ในกลุ่ม หรือ Group ID ผิด' + d;
+  return 'LINE ตอบกลับ ' + st + d;
+}
+// ยิง 1 ข้อความเข้า 1 กลุ่ม แล้วคืนผลพร้อมเหตุผลที่ LINE ตอบ
+async function pushLineOnce(endpoint, body, groupKey){
+  try{
+    const res = await authFetch(endpoint, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const data = await res.json().catch(()=> ({}));
+    let detail = '';
+    if(!res.ok){
+      let b = {}; try{ b = JSON.parse(data.body || '{}'); }catch(e){}
+      detail = [b.message || data.error || '', ...((b.details || []).map(d=> `${d.property || ''} ${d.message || ''}`.trim()))].filter(Boolean).join(' · ').slice(0, 300);
+    }
+    return { ok: res.ok, status: res.status, lineStatus: data.status || 0, detail, groupKey, quoteToken: data.quoteToken || '' };
+  }catch(e){ return { ok:false, status:0, lineStatus:0, detail: String(e && e.message || e).slice(0, 200), groupKey, quoteToken:'' }; }
+}
+
 async function sendToLine(){
+  if(qcSending) return;
   // ล็อกซ้ำตอนส่ง (ไม่พึ่งแค่ปุ่มที่ถูกปิด) — ไม่มีทะเบียนเลยห้ามส่งทุกประเภทงาน
   if(!hasAnyPlate()){ showToast('ใส่ทะเบียนอย่างน้อย 1 ทะเบียนก่อนส่ง'); return; }
+  qcSending = true;
+  const sl = startSendLog();
+  try{ await sendToLineSteps(sl); }
+  catch(e){
+    console.error('[sendToLine]', e);
+    sl.fail(e.message || e);
+    alert('ส่งไม่สำเร็จ\n\nสาเหตุ: ' + (e.message || e) + '\n\nข้อมูลที่กรอกยังอยู่ครบ กดส่งใหม่ได้');
+  }finally{
+    qcSending = false;
+    sl.finish(); // ไม่รอ — log ช้าไม่ทำให้ปุ่มค้าง
+  }
+}
+async function sendToLineSteps(sl){
   const endpoint = LINE_ENDPOINT.trim();
   const sendBtn = document.getElementById('sendBtn');
   let sentSuccessfully = false;
@@ -6902,19 +7046,19 @@ async function sendToLine(){
   // saved and two duplicate LINE cards pushed for the same report. Always
   // re-enabled in the finally block below.
   sendBtn.disabled = true;
-  const pendingPhotoCount = state.photos.filter(p=> !p.driveUrl && p.base64).length;
-  if(pendingPhotoCount){
-    showToast(`กำลังอัปโหลดรูป (${pendingPhotoCount} รูป)...`);
-  }
 
   try{
+    sl.step('อ่านรูปในเครื่อง');
+    await photoReadQueue; // รูปที่เพิ่งเลือกอาจยังย่อไม่เสร็จ
+    sl.log.photos.total = state.photos.length;
+    sl.step('ตรวจข้อมูลก่อนส่ง');
     // บัญชีนี้ยังไม่ได้ผูกชื่อช่าง (role.techName ว่าง — ดู onAuthStateChanged())
     // — ไม่บล็อกการส่งแล้ว แต่เตือนให้ยืนยันก่อนทุกครั้ง เพราะรายงานที่ส่งไป
     // จะไม่มีชื่อผู้ทดสอบติดอยู่เลย (ช่อง "ผู้ทดสอบ" ในข้อความ/การ์ด/ชีตจะ
     // ว่างเปล่า "-")
     if(!tester.techName){
       const ok = confirm('บัญชีนี้ยังไม่มีชื่อช่าง (techName) — รายงานที่ส่งจะไม่ระบุชื่อผู้ทดสอบ\n\nยืนยันส่งรายงานนี้โดยไม่มีชื่อช่างหรือไม่?');
-      if(!ok){ showToast('ยกเลิกการส่ง (ยังไม่มีชื่อช่าง)'); return; }
+      if(!ok){ sl.cancel('ผู้ใช้ยกเลิก: ยังไม่มีชื่อช่าง'); showToast('ยกเลิกการส่ง (ยังไม่มีชื่อช่าง)'); return; }
     }
 
     // "ช่างที่กำลังทำรายงานนี้" (techStockOwnerNames — ดู wireTechStockSearch())
@@ -6924,7 +7068,7 @@ async function sendToLine(){
     // (ช่องถูกซ่อนไปแล้ว) ก็ไม่ต้องเตือนซ้ำ
     if(techStockNames.length && !techStockOwnerNames.length){
       const ok = confirm('ยังไม่ได้เลือก "ช่างที่กำลังทำรายงานนี้"\n\nยืนยันส่งรายงานนี้โดยไม่ระบุช่างหรือไม่?');
-      if(!ok){ showToast('ยกเลิกการส่ง (ยังไม่ได้เลือกช่าง)'); return; }
+      if(!ok){ sl.cancel('ผู้ใช้ยกเลิก: ยังไม่ได้เลือกช่าง'); showToast('ยกเลิกการส่ง (ยังไม่ได้เลือกช่าง)'); return; }
     }
 
     // กันรายงานถูกเขียนทับ: ฟอร์มนี้ยังผูกกับรายงานที่บันทึกไปแล้ว (currentReportId) แต่
@@ -6947,7 +7091,7 @@ async function sendToLine(){
           document.getElementById('editingBanner').classList.add('app-hidden');
         } else {
           const fixPlate = confirm(`แก้ทะเบียนของรายงานใบเดิมจาก "${originalReportDoc.plate}" เป็น "${state.plate}" ใช่หรือไม่?\n\n(รายงานใบเดิมจะถูกแก้ไข ไม่มีการสร้างใบใหม่)`);
-          if(!fixPlate){ showToast('ยกเลิกการส่ง'); return; }
+          if(!fixPlate){ sl.cancel('ผู้ใช้ยกเลิก: ทะเบียนเปลี่ยน'); showToast('ยกเลิกการส่ง'); return; }
         }
       }
     }
@@ -6961,7 +7105,7 @@ async function sendToLine(){
       if(dup){
         const minsAgo = Math.max(1, Math.round((Date.now() - dup.ts) / 60000));
         const ok = confirm(`พบว่าทะเบียน ${state.plate} ประเภทงานนี้ถูกส่งไปแล้วเมื่อ ${minsAgo} นาทีที่แล้ว (โดย ${dup.techName}) — อาจเป็นการส่งซ้ำจากอีกเครื่อง\n\nต้องการส่งรายงานนี้ซ้ำอีกหรือไม่?`);
-        if(!ok){ showToast('ยกเลิกการส่ง (ตรวจพบรายงานซ้ำ)'); return; }
+        if(!ok){ sl.cancel('ผู้ใช้ยกเลิก: ตรวจพบรายงานซ้ำ'); showToast('ยกเลิกการส่ง (ตรวจพบรายงานซ้ำ)'); return; }
       }
     }
 
@@ -6971,35 +7115,67 @@ async function sendToLine(){
     // photo's driveUrl unset (dropped from the message/card/save), the rest
     // of the report still sends.
     let photoSuffix = '';
+    if(photoRequired() && !state.photos.length){
+      sl.fail('ไม่ได้แนบรูป');
+      jumpToQcStep(4);
+      showToast('ต้องแนบรูปอย่างน้อย 1 รูปก่อนส่ง');
+      return;
+    }
+    sl.step('อัปโหลดรูปเข้า Drive');
+    const pendingPhotoCount = state.photos.filter(p=> !p.driveUrl && p.base64).length;
+    if(pendingPhotoCount) showToast(`กำลังอัปโหลดรูป (${pendingPhotoCount} รูป)...`);
     try{
       const uploaded = await uploadPendingPhotos();
       if(uploaded.length) photoSuffix += ` · แนบรูป ${uploaded.length} รูป ✓`;
     }catch(e){ console.error('[Photo upload]', e); }
-    const failedPhotos = state.photos.filter(p=> p.error).length;
-    if(failedPhotos) photoSuffix += ` (แนบรูปไม่สำเร็จ ${failedPhotos} รูป)`;
+    // รูปที่ยังไม่ขึ้น Drive = ไม่ไปถึง LINE — เดิมส่งต่อเงียบๆ โดยไม่มีรูป ตอนนี้หยุดบอกก่อน
+    const badPhotos = state.photos.filter(p=> !p.driveUrl);
+    const failedPhotos = badPhotos.length, goodPhotos = state.photos.length - failedPhotos;
+    sl.log.photos.uploaded = goodPhotos;
+    sl.log.photos.errors = badPhotos.map(p=> String(p.error || 'ไม่ทราบสาเหตุ').slice(0, 200));
+    if(failedPhotos){
+      const why = [...new Set(sl.log.photos.errors)].join('\n');
+      jumpToQcStep(4);
+      if(!goodPhotos && photoRequired()){
+        sl.fail('อัปโหลดรูปไม่สำเร็จทุกรูป');
+        alert(`รูปขึ้นไม่สำเร็จ ${failedPhotos} รูป จึงยังไม่ได้ส่งเข้า LINE\n\n${why}\n\nข้อมูลที่กรอกยังอยู่ครบ กดส่งใหม่ได้ หรือลบรูปแล้วแนบใหม่`);
+        return;
+      }
+      if(!confirm(`รูปขึ้นไม่สำเร็จ ${failedPhotos} จาก ${state.photos.length} รูป\n\n${why}\n\nกด "ตกลง" = ส่งโดยไม่มีรูปที่เสีย\nกด "ยกเลิก" = ยังไม่ส่ง กดส่งใหม่เพื่อลองอีกครั้ง`)){
+        sl.cancel('ผู้ใช้ยกเลิก: รูปขึ้นไม่ครบ');
+        showToast('ยังไม่ได้ส่ง — กดส่งใหม่เพื่อลองอัปโหลดรูปอีกครั้ง');
+        return;
+      }
+      photoSuffix += ` (แนบรูปไม่สำเร็จ ${failedPhotos} รูป)`;
+    }
 
     if(lineTextIsStale() && !confirm('ข้อมูลในฟอร์มเปลี่ยนหลังจากที่แก้ข้อความ LINE เอง\n\nกด "ตกลง" = ส่งข้อความที่แก้ไว้\nกด "ยกเลิก" = กลับไปตรวจข้อความก่อน')){
       renderLineText();
       showToast('ยังไม่ได้ส่ง — ตรวจข้อความ LINE ก่อน');
+      sl.cancel('ผู้ใช้ยกเลิก: ฟอร์มเปลี่ยนหลังแก้ข้อความ');
       return;
     }
+    const again = lineRetry();
     const formText = buildMessage();
     const text = lineMessage();
     // ส่งซ้ำ → ตอบกลับ (อ้างอิง) ข้อความเดิมในกลุ่ม LINE เดิม (ผู้ใช้ขอ 2026-12-02) — quoteToken ของการส่งครั้งล่าสุด
     // เก็บไว้ในรายงาน (lineQuoteTokens: กลุ่ม → token) อ่านก่อน saveReportReliably() แทน originalReportDoc
-    const prevQuoteTokens = (isResendOfExistingReport && originalReportDoc && originalReportDoc.lineQuoteTokens) || {};
+    const prevQuoteTokens = again ? again.prevQuoteTokens : (isResendOfExistingReport && originalReportDoc && originalReportDoc.lineQuoteTokens) || {};
     // ส่งเฉพาะที่แก้ (*** แก้ไขเพิ่มเติม ***) → แนบเฉพาะรูปที่เพิ่มใหม่ ไม่ส่งรูปเดิมซ้ำ
-    const editOnlySend = formText.startsWith('*** แก้ไขเพิ่มเติม ***');
-    const prevPhotoKeys = new Set(((originalReportDoc && originalReportDoc.photos) || []).map(p=> p.driveUrl || p.name).filter(Boolean));
+    const editOnlySend = again ? again.editOnlySend : formText.startsWith('*** แก้ไขเพิ่มเติม ***');
+    const prevPhotoKeys = again ? again.prevPhotoKeys : new Set(((originalReportDoc && originalReportDoc.photos) || []).map(p=> p.driveUrl || p.name).filter(Boolean));
 
     // ต้องบันทึกรายงานลงระบบให้ได้ก่อนเสมอ ถึงจะส่งเข้า LINE — เดิมถ้าบันทึกไม่สำเร็จ
     // ก็ยังส่ง LINE ต่อ (แค่มีข้อความเตือนสั้นๆ ใน toast) ทำให้มีข้อความใน LINE แต่ไม่มี
     // รายงานบน Dashboard ตอนนี้ลองบันทึกซ้ำให้เอง 3 รอบ ถ้ายังไม่ได้จะหยุดตรงนี้ ไม่ส่ง
     // LINE ไม่เขียน Tracking — ข้อมูลในฟอร์มยังอยู่ครบ กดส่งใหม่ได้ทันทีเมื่อเน็ตกลับมา
+    const lineDone = qcLineDone = again || { epoch: reportEpoch, sig: lineSig(), text, keys: {}, prevQuoteTokens, editOnlySend, prevPhotoKeys };
     showToast('กำลังบันทึกรายงาน...');
+    sl.step('บันทึกรายงาน');
     const issueReopenReq = pendingIssueReopen(); // ต้องคิดก่อนบันทึก (ดู pendingIssueReopen)
     const saveError = await saveReportReliably();
     if(saveError){
+      sl.fail('บันทึกรายงานไม่สำเร็จ: ' + saveError.message);
       showToast('บันทึกรายงานไม่สำเร็จ — ยังไม่ได้ส่งเข้า LINE');
       alert(`บันทึกรายงานลงระบบไม่สำเร็จ จึงยังไม่ได้ส่งเข้า LINE\n\nสาเหตุ: ${saveError.message}\n\nข้อมูลที่กรอกยังอยู่ครบ — ตรวจสอบสัญญาณอินเทอร์เน็ต แล้วกด "ส่งเข้า LINE" อีกครั้ง`);
       return;
@@ -7020,7 +7196,9 @@ async function sendToLine(){
     // re-submitting the whole report.
     // แก้ทะเบียนจากรายงานที่เคยปิด Issue ไปแล้ว → เปิด Issue ของทะเบียนเดิมคืนก่อน แล้วค่อยปิดของทะเบียนใหม่ตามปกติ
     let issueReopenRes = null, trackResults, trackSuffix;
+    sl.step('รอยืนยันการแก้ชีต Tracking');
     if(await trackConfirmGate(issueReopenReq)){
+      sl.step('เขียนชีต Tracking');
       if(issueReopenReq){
         issueReopenRes = await pushIssueReopen(issueReopenReq);
         if(issueReopenRes.tickets.length) saveSuffix += ` · เปิด Issue ${issueReopenRes.tickets.join(', ')} คืน (ทะเบียนเดิม ${issueReopenReq.plate}) ✓`;
@@ -7041,6 +7219,7 @@ async function sendToLine(){
     }
 
     if(!endpoint){
+      sl.fail('ยังไม่ได้ตั้งค่า endpoint');
       navigator.clipboard.writeText(text).catch(()=>{});
       showToast('ยังไม่ได้ตั้งค่า endpoint — คัดลอกข้อความให้แล้ว' + saveSuffix);
       return;
@@ -7065,24 +7244,43 @@ async function sendToLine(){
       // รวมข้อความ+รูปเป็น messages array เดียว ยิงพร้อมกันใน push call
       // เดียว (สูงสุด 5 ข้อความ/ครั้งตาม LINE API: ข้อความ 1 + รูปสูงสุด 4) —
       // ทำให้ขึ้นเป็นชุดเดียวกันในแชท ไม่ใช่ทยอยส่งทีละรูป
-      const imageUrls = state.photos.filter(p=> p.driveUrl && (!editOnlySend || !prevPhotoKeys.has(p.driveUrl) && !prevPhotoKeys.has(p.name))).map(p=> p.driveUrl).slice(0, 4);
-      const pushResults = await Promise.all(destinations.map(groupId=>
-        authFetch(endpoint, {
-          method:'POST',
-          headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({ message: text, ...(groupId ? { groupId } : {}), ...(imageUrls.length ? { imageUrls } : {}),
-            ...(prevQuoteTokens[groupId || 'main'] ? { quoteToken: prevQuoteTokens[groupId || 'main'] } : {}) })
-        }).then(async res=> {
-          const data = await res.json().catch(()=> ({}));
-          return { ok: res.ok, status: res.status, groupKey: groupId || 'main', quoteToken: data.quoteToken || '' };
-        }).catch(()=> ({ ok:false, status:0 }))
-      ));
+      const allImageUrls = state.photos.filter(p=> p.driveUrl && (!editOnlySend || !prevPhotoKeys.has(p.driveUrl) && !prevPhotoKeys.has(p.name))).map(p=> p.driveUrl);
+      const imageUrls = allImageUrls.slice(0, 4), moreImageUrls = allImageUrls.slice(4);
+      sl.step('รอรูปบน Drive พร้อมเปิด');
+      const ready = await Promise.all(allImageUrls.map(waitPhotoReady));
+      sl.log.photos.notReady = ready.filter(x=> !x).length;
+      sl.step('ส่งเข้า LINE');
+      const pushResults = await Promise.all(destinations.map(async groupId=>{
+        const key = groupId || 'main';
+        if(lineDone.keys[key]) return { ...lineDone.keys[key], already:true }; // รอบก่อนถึงกลุ่มนี้แล้ว ไม่ส่งซ้ำ
+        const to = groupId ? { groupId } : {};
+        const quote = prevQuoteTokens[key] ? { quoteToken: prevQuoteTokens[key] } : {};
+        let r = await pushLineOnce(endpoint, { message: text, ...to, ...(imageUrls.length ? { imageUrls } : {}), ...quote }, key);
+        // LINE ปฏิเสธทั้งชุด (400 = ยังไม่มีอะไรเข้ากลุ่ม) อาจเพราะรูป — ส่งข้อความอย่างเดียวให้ถึงก่อน
+        if(!r.ok && r.lineStatus === 400 && imageUrls.length){
+          const first = r;
+          r = await pushLineOnce(endpoint, { message: text, ...to, ...quote }, key);
+          if(r.ok){ r.photosDropped = true; r.detail = 'LINE ไม่รับรูป: ' + first.detail; }
+        }
+        // LINE รับได้ 4 รูปต่อครั้ง — รูปที่ 5 ขึ้นไปส่งตามเป็นชุดที่สอง (เดิมหายไปเลย)
+        else if(r.ok && moreImageUrls.length){
+          const m = await pushLineOnce(endpoint, { message: `📷 รูปเพิ่มเติม ${state.plate || state.newPlate || state.trailerPlate || ''}`.trim(), ...to, imageUrls: moreImageUrls }, key);
+          if(!m.ok){ r.moreFailed = moreImageUrls.length; r.detail = 'รูปชุดที่สองไม่ไป: ' + lineFailReason(m); }
+        }
+        if(r.ok) lineDone.keys[key] = r;
+        return r;
+      }));
+      sl.log.groups = pushResults.map(r=> ({ group: r.groupKey === 'main' ? 'กลุ่มกลาง' : '…' + String(r.groupKey).slice(-6), ok: r.ok, status: r.lineStatus || r.status, note: r.already ? 'ส่งถึงแล้วรอบก่อน' : (r.ok ? (r.detail || '') : lineFailReason(r)) }));
+      const lostPhotos = pushResults.some(r=> r.photosDropped) ? imageUrls.length : Math.max(0, ...pushResults.map(r=> r.moreFailed || 0));
       // token ของข้อความล่าสุดที่ส่งในแต่ละกลุ่ม (ผู้ใช้ขอ 2026-12-02) — ส่งซ้ำครั้งถัดไปตอบกลับข้อความล่าสุดนี้
       const lineQuoteTokens = { ...prevQuoteTokens };
       pushResults.forEach(r=>{ if(r.ok && r.quoteToken) lineQuoteTokens[r.groupKey] = r.quoteToken; });
       const okCount = pushResults.filter(r=> r.ok).length;
       const res = { ok: okCount === destinations.length, status: pushResults.find(r=> !r.ok)?.status || 200 };
       if(res.ok){
+        sl.log.result = lostPhotos ? 'sent_no_photo' : 'sent';
+        if(lostPhotos){ sl.log.reason = `ข้อความเข้า LINE แล้ว แต่รูปไม่ไป ${lostPhotos} รูป`; saveSuffix += ` (รูปไม่เข้า LINE ${lostPhotos} รูป)`; }
+        qcSentEpoch = reportEpoch;
         const groupSuffix = destinations.length > 1 ? ` (${destinations.length} กลุ่ม)` : '';
         showToast('ส่งเข้า LINE แล้ว ✓' + groupSuffix + saveSuffix);
         celebrateSuccess();
@@ -7115,10 +7313,14 @@ async function sendToLine(){
       }
       else{
         const partial = okCount > 0 ? ` (สำเร็จ ${okCount}/${destinations.length} กลุ่ม)` : ' (' + res.status + ')';
+        const why = [...new Set(pushResults.filter(r=> !r.ok).map(lineFailReason))].join('\n');
+        sl.fail((okCount ? `สำเร็จ ${okCount}/${destinations.length} กลุ่ม · ` : '') + why);
+        alert(`ข้อความยังไม่เข้า LINE${okCount ? ` (ถึงแล้ว ${okCount} จาก ${destinations.length} กลุ่ม)` : ''}\n\nสาเหตุ: ${why}\n\nรายงานบันทึกในระบบแล้ว กดส่งใหม่ได้${okCount ? ' ระบบจะส่งเฉพาะกลุ่มที่ยังไม่ได้รับ' : ''}`);
         showToast('ส่งไม่สำเร็จ' + partial + ' — คัดลอกข้อความสำรองไว้แล้ว' + saveSuffix);
         navigator.clipboard.writeText(text).catch(()=>{});
       }
     }catch(err){
+      sl.fail('ส่ง LINE ผิดพลาด: ' + (err.message || err));
       showToast('เชื่อมต่อ endpoint ไม่ได้ — คัดลอกข้อความสำรองไว้แล้ว' + saveSuffix);
       navigator.clipboard.writeText(text).catch(()=>{});
     }
@@ -7165,6 +7367,19 @@ function toggleTheme(){
 }
 syncThemeToggleIcon();
 
+function qcFormBusy(){
+  if(qcSending) return true;
+  if(qcSentEpoch === reportEpoch) return false; // ใบนี้ส่งแล้ว
+  return !!(currentReportId || state.plate || state.newPlate || state.trailerPlate || state.customer || state.photos.length || lineTextEdit
+    || state.problems.some(p=> p.symptom) || state.fixes.some(f=> f.product || f.oldModel || f.remark) || Object.values(state.stickers).some(v=> v && v !== STATUS_OPTS.sticker[0]) || Object.values(state.checklist).some(v=> v === true || (v && typeof v === 'object' && (v.has === true || v.has === false || v.reason))));
+}
+let _updateToldOnce = false;
+function showUpdateLater(banner){
+  banner.classList.remove('show');
+  if(_updateToldOnce) return;
+  _updateToldOnce = true;
+  showToast('มีเวอร์ชันใหม่ — ทำใบนี้ให้เสร็จก่อนได้ แล้วระบบจะโหลดใหม่ให้เอง');
+}
 async function checkForUpdate(){
   try{
     const res = await fetch(location.pathname, { cache: 'no-store' });
@@ -7173,8 +7388,11 @@ async function checkForUpdate(){
     const liveVersion = match && match[1];
     if(liveVersion && liveVersion !== APP_VERSION){
       const banner = document.getElementById('updateBanner');
+      // กำลังกรอก/กำลังส่งอยู่ ห้ามโหลดหน้าใหม่เอง — เดิมรูปที่แนบกับข้อมูลที่กรอกหายไปทันที
+      if(qcFormBusy()){ showUpdateLater(banner); return; }
+      banner.textContent = 'มีเวอร์ชันใหม่ กำลังโหลดหน้าล่าสุดให้...';
       banner.classList.add('show');
-      setTimeout(()=> location.reload(), 1800);
+      setTimeout(()=>{ if(qcFormBusy()) showUpdateLater(banner); else location.reload(); }, 1800);
     }
   }catch(e){ /* offline or blocked — silently skip, try again next interval */ }
 }

@@ -317,4 +317,8 @@ body.pg-form{padding-bottom:190px;}
 .lt-reset{width:100%; margin-top:10px;}
 #lineTextInput:not(.app-hidden) ~ .missing-badge{display:none;}
 @media (min-width:1240px){ #previewCard > *{flex-shrink:0;} #previewCard .preview{flex:0 1 auto;} #lineTextInput{flex:0 1 auto; height:calc(100vh - 470px); min-height:160px; font-size:15px; resize:none;} #previewCard .missing-badge{flex-shrink:1; overflow-y:auto; min-height:22px;} }
+/* บันทึกการส่ง LINE */
+.send-log{margin:8px 0; padding:8px 12px; border-left:3px solid var(--line); font-size:14px; line-height:1.6; overflow-wrap:anywhere;}
+.send-log.ok{border-color:var(--accent-2);} .send-log.warn{border-color:var(--wn);} .send-log.bad{border-color:var(--brand);}
+.log-filter{display:inline-flex; align-items:center; gap:10px; min-height:44px; font-size:15px; cursor:pointer;} .log-filter input{width:22px; height:22px; min-height:0;}
 @media (prefers-reduced-motion:reduce){ *{animation:none !important; transition:none !important;} }

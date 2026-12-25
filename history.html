@@ -11,7 +11,7 @@
 (function(){try{if(localStorage.getItem('sd-theme')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
-<meta name="app-version" content="2.0.1">
+<meta name="app-version" content="2.1.0">
 <title>ประวัติรายงาน · SONGDEE GPS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -329,8 +329,8 @@
     .date-group{grid-column:1 / -1;}
   }
 </style>
-<link rel="stylesheet" href="qc-look.css?v=3">
-<script src="qc-ui.js?v=1"></script>
+<link rel="stylesheet" href="qc-look.css?v=4">
+<script src="qc-ui.js?v=2"></script>
 </head>
 <body class="pg-hist">
 
@@ -374,7 +374,8 @@
   <div id="list" class="loading">กำลังตรวจสอบสิทธิ์...</div>
   <div id="histMore"></div>
   <div class="card app-hidden" id="changeLogCard">
-    <h2>ประวัติการเปลี่ยนแปลง (แอดมิน)</h2>
+    <h2>ประวัติการเปลี่ยนแปลง และการส่ง LINE (แอดมิน)</h2>
+    <label class="log-filter"><input type="checkbox" id="logBadOnly" onchange="renderChangeLog(changeLogAll)"> ดูเฉพาะการส่งที่มีปัญหา</label>
     <div id="changeLogRows" class="loading">กำลังโหลด...</div>
   </div>
 </main>
@@ -452,7 +453,7 @@ const _auth = firebase.auth();
 const _db = firebase.firestore();
 
 const TEMPLATE_LABELS = { upgrade:"อัปเกรด", convert:"เปลี่ยนรูปแบบ", new_install:"ติดตั้งใหม่", repair:"ซ่อม", remove:"ถอดย้ายอุปกรณ์" };
-const ACTION_LABELS = { create:"เพิ่มใหม่", update:"แก้ไข", delete:"ลบ", restore:"กู้คืน" };
+const ACTION_LABELS = { create:"เพิ่มใหม่", update:"แก้ไข", delete:"ลบ", restore:"กู้คืน", send:"ส่ง LINE" };
 
 let currentUser = null;
 let isAdmin = false;
@@ -467,13 +468,14 @@ async function loadReportEdits(reportId, el){
   el.innerHTML = '<div class="ed-t">กำลังโหลดประวัติแก้ไข…</div>';
   try{
     const snap = await _db.collection('qc_report_logs').where('reportId', '==', reportId).get();
-    const logs = snap.docs.map(d=>d.data()).filter(r=> r.action === 'update' && Array.isArray(r.changes) && r.changes.length)
+    const allLogs = snap.docs.map(d=>d.data());
+    const logs = allLogs.filter(r=> r.action === 'update' && Array.isArray(r.changes) && r.changes.length)
       .sort((a,b)=>(b.at||0)-(a.at||0));
     const pad = n=> String(n).padStart(2,'0');
     const t = ms=>{ const d = new Date(ms||0); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-    const html = logs.length
+    const html = qcSendLogsHtml(allLogs, t) + (logs.length
       ? logs.map(r=> `<div class="ed-h">แก้ไขโดย ${escapeHtmlLite(r.actorName||'-')} <span class="ed-t">· ${t(r.at)}</span></div><ul>${r.changes.map(c=>`<li>${escapeHtmlLite(c.label)}: <span class="ed-from">${escapeHtmlLite(c.from)}</span> → <b>${escapeHtmlLite(c.to)}</b></li>`).join('')}</ul>`).join('')
-      : '<div class="ed-t">ไม่มีประวัติการแก้ไข</div>';
+      : '<div class="ed-t">ไม่มีประวัติการแก้ไข</div>');
     _reportEditsCache[reportId] = html;
     el.innerHTML = html;
   }catch(e){
@@ -872,12 +874,14 @@ function formatLogTime(ts){
   return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+let changeLogAll = [];
 async function loadChangeLog(){
   const wrap = document.getElementById('changeLogRows');
   renderSkeleton(wrap, 3);
   try{
     const snap = await _db.collection('qc_report_logs').orderBy('at', 'desc').limit(200).get();
     const rows = snap.docs.map(d=>({id:d.id, ...d.data()}));
+    changeLogAll = rows;
     renderChangeLog(rows);
   }catch(e){
     wrap.className = 'err';
@@ -887,9 +891,11 @@ async function loadChangeLog(){
 
 function renderChangeLog(rows){
   const wrap = document.getElementById('changeLogRows');
+  const badOnly = document.getElementById('logBadOnly').checked;
+  if(badOnly) rows = rows.filter(r=> r.action === 'send' && r.result !== 'sent' && r.result !== 'cancelled');
   if(!rows.length){
     wrap.className = 'empty';
-    wrap.textContent = 'ยังไม่มีการเปลี่ยนแปลง';
+    wrap.textContent = badOnly ? 'ไม่มีการส่งที่มีปัญหา ใน 200 รายการล่าสุด' : 'ยังไม่มีการเปลี่ยนแปลง';
     return;
   }
   wrap.className = '';
@@ -901,7 +907,7 @@ function renderChangeLog(rows){
     row.className = 'log-row';
     const subjectBits = [tplLabel, r.customer, r.plate ? `ทะเบียน ${r.plate}` : ''].filter(Boolean).join(' · ');
     const ownerNote = r.action === 'delete' && r.ownerTechName ? ` (ของ ${escapeHtmlLite(r.ownerTechName)})` : '';
-    let diffHtml = '';
+    let diffHtml = r.action === 'send' ? `<div class="send-log ${r.result === 'sent' ? 'ok' : (r.result === 'sent_no_photo' ? 'warn' : 'bad')}"><b>${escapeHtmlLite(QC_SEND_RESULT[r.result] || r.result || '')}</b>${qcSendLogText(r)}</div>` : '';
     if(r.action === 'update' && Array.isArray(r.changes) && r.changes.length){
       diffHtml = '<ul class="diff-list">' + r.changes.map(c=>
         `<li><span class="f-label">${escapeHtmlLite(c.label)}</span><span class="f-from">${escapeHtmlLite(c.from)}</span><span class="f-arrow">→</span><span class="f-to">${escapeHtmlLite(c.to)}</span></li>`
