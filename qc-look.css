@@ -306,4 +306,15 @@ body.pg-form{padding-bottom:190px;}
   .actionbar .action-missing{grid-column:1; font-size:15px;} .actionbar .actionbar-inner, .actionbar #sentLinkWrap{grid-column:2;}
   .actionbar #untrackedWarning{grid-column:1 / -1; margin-bottom:10px !important;}
 }
+/* แก้ข้อความ LINE เองในขั้นสุดท้าย */
+.lt-head{display:flex; align-items:center; gap:10px; min-height:44px; flex:none;}
+.lt-tag{font-size:13px; font-weight:600; padding:3px 9px; border-radius:8px; background:var(--wn-soft); color:var(--wn);}
+.lt-btn{margin-left:auto; min-height:44px; padding:0 14px; display:inline-flex; align-items:center; gap:7px;}
+#appMain:not([data-cur="4"]) .lt-btn, #appMain:not([data-cur="4"]) .lt-reset{display:none;}
+#lineTextInput{width:100%; box-sizing:border-box; height:60vh; min-height:280px; font-family:inherit; font-size:16px; line-height:1.65; padding:14px; resize:vertical;}
+.lt-note{font-size:14px; color:var(--text-dim); margin-top:10px;}
+.lt-stale{font-size:14px; background:var(--wn-soft); color:var(--wn); border-radius:12px; padding:10px 12px; margin-bottom:10px;}
+.lt-reset{width:100%; margin-top:10px;}
+#lineTextInput:not(.app-hidden) ~ .missing-badge{display:none;}
+@media (min-width:1240px){ #previewCard > *{flex-shrink:0;} #previewCard .preview{flex:0 1 auto;} #lineTextInput{flex:0 1 auto; height:calc(100vh - 470px); min-height:160px; font-size:15px; resize:none;} #previewCard .missing-badge{flex-shrink:1; overflow-y:auto; min-height:22px;} }
 @media (prefers-reduced-motion:reduce){ *{animation:none !important; transition:none !important;} }

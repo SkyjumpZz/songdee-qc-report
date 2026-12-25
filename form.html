@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="2.0.1">
+<meta name="app-version" content="2.1.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -693,7 +693,7 @@
     .photo-grid{grid-template-columns:repeat(4, 1fr);}
   }
 </style>
-<link rel="stylesheet" href="qc-look.css?v=2">
+<link rel="stylesheet" href="qc-look.css?v=3">
 <script src="qc-ui.js?v=1"></script>
 </head>
 <body class="pg-form">
@@ -958,8 +958,13 @@
     <div class="photo-hint" id="photoHint"></div>
   </div>
   <div class="card" id="previewCard" data-step="4">
-    <div class="card-title">ข้อความที่จะลง LINE</div>
+    <div class="card-title lt-head">ข้อความที่จะลง LINE<span class="lt-tag app-hidden" id="lineTextTag">แก้เองแล้ว</span>
+      <button type="button" class="btn-line lt-btn" id="lineTextBtn" onclick="toggleLineTextEdit()"></button></div>
+    <div class="lt-stale app-hidden" id="lineTextStale">ข้อมูลในฟอร์มเปลี่ยนหลังจากแก้ข้อความ ข้อความด้านล่างยังเป็นที่แก้ไว้</div>
     <div class="preview" id="preview"></div>
+    <textarea class="app-hidden" id="lineTextInput" maxlength="5000" spellcheck="false" aria-label="แก้ไขข้อความที่จะลง LINE"></textarea>
+    <div class="lt-note app-hidden" id="lineTextNote">แก้เฉพาะข้อความที่เข้า LINE รายงานในระบบและ Tracking ยังใช้ข้อมูลจากฟอร์ม</div>
+    <button type="button" class="btn-line lt-reset app-hidden" id="lineTextResetBtn" onclick="useFormLineText()">กลับไปใช้ข้อความจากฟอร์ม</button>
     <div class="missing-badge" id="missingBadge"></div>
   </div>
 </main>
@@ -3139,6 +3144,8 @@ async function saveReport(){
     // session", not a property of the loaded report), so re-saving an
     // edit without re-picking a job must not blank out the original link.
     assignmentId: selectedAssignmentId || (originalReportDoc && originalReportDoc.assignmentId) || null,
+    // ข้อความ LINE ที่แก้เองของรายงานฉบับเต็ม — ไว้ใช้ตอนกดส่งซ้ำ ('' = ใช้ข้อความจากฟอร์ม)
+    lineTextEdit: (lineTextEdit && !lineTextEdit.base.startsWith('*** แก้ไขเพิ่มเติม ***')) ? lineTextEdit.text : '',
     updatedAt: Date.now(),
   };
   const changes = (currentReportId && originalReportDoc) ? diffReportFields(originalReportDoc, payload) : [];
@@ -3197,6 +3204,7 @@ function loadReportIntoForm(doc){
   isResendOfExistingReport = true;
   isQuickResend = false; // caller (loadReportFromUrlIfAny()) sets this true right after, only for &autosend=1
   selectedAssignmentId = null;
+  clearLineTextEdit();
   fixRowExpandedOverride = {}; // ล้าง override ของรายงานก่อนหน้า ไม่งั้น idx ชนกับรายงานนี้
   state = {
     tpl: doc.tpl || 'upgrade',
@@ -3277,6 +3285,7 @@ async function loadReportFromUrlIfAny(){
       loadReportIntoForm(doc);
       if(autosend){
         isQuickResend = true;
+        restoreLineTextForResend(doc);
         jumpToQcStep(4);
         history.replaceState(null, '', location.pathname);
         if(confirm('ส่งรายงานนี้เข้า LINE อีกครั้งหรือไม่?')) sendToLine();
@@ -3318,6 +3327,7 @@ function startNewReport(){
   isQuickResend = false;
   fixRowExpandedOverride = {};
   state = defaultState();
+  clearLineTextEdit();
   document.getElementById('editingBanner').classList.add('app-hidden');
   syncFormInputsFromState();
   resetSendButton();
@@ -3354,6 +3364,7 @@ function startNextVehicle(){
   state.customer = keepCustomer;
   state.fleet = keepFleet;
   state.tpl = keepTpl;
+  clearLineTextEdit();
   document.getElementById('editingBanner').classList.add('app-hidden');
   syncFormInputsFromState();
   resetSendButton();
@@ -6336,6 +6347,7 @@ let qcCurStep = 1;
 const QC_STEP_TITLES = { 1:'งานอะไร คันไหน', 2:'ทำอะไรไปบ้าง', 3:'ตรวจสอบก่อนส่ง', 4:'รูป และส่ง' };
 function jumpToQcStep(n){
   qcCurStep = Math.min(4, Math.max(1, n));
+  if(qcCurStep !== 4 && lineTextEditing){ lineTextEditing = false; renderLineText(); }
   document.getElementById('appMain').dataset.cur = qcCurStep;
   document.getElementById('actionBar').dataset.cur = qcCurStep;
   updateQcSteps(getMissingFields());
@@ -6344,8 +6356,53 @@ function jumpToQcStep(n){
 function qcStepBack(){ if(qcCurStep > 1) jumpToQcStep(qcCurStep - 1); else location.href = 'index.html'; }
 function jumpToFirstMissing(){ if(_qcMissingFirstStep) jumpToQcStep(_qcMissingFirstStep); }
 
+// ===== แก้ข้อความ LINE เองในขั้นสุดท้าย (ผู้ใช้ขอ 2026-12-25) =====
+// แก้เฉพาะข้อความที่ส่ง/คัดลอก — รายงานและชีต Tracking ยังมาจากฟอร์มเหมือนเดิม
+// base = ข้อความจากฟอร์มตอนที่แก้ ใช้ดูว่าฟอร์มเปลี่ยนไปหลังแก้หรือยัง
+let lineTextEdit = null; // null = ใช้ข้อความจากฟอร์ม · {text, base}
+let lineTextEditing = false;
+function lineMessage(){ return lineTextEdit ? lineTextEdit.text : buildMessage(); }
+function lineTextIsStale(){ return !!lineTextEdit && lineTextEdit.base !== buildMessage(); }
+function clearLineTextEdit(){ lineTextEdit = null; lineTextEditing = false; }
+function renderLineText(){
+  const $ = id=> document.getElementById(id);
+  const input = $('lineTextInput'), text = lineMessage();
+  $('preview').textContent = text;
+  if(!(lineTextEditing && lineTextEdit) && input.value !== text) input.value = text;
+  $('preview').classList.toggle('app-hidden', lineTextEditing);
+  input.classList.toggle('app-hidden', !lineTextEditing);
+  $('lineTextNote').classList.toggle('app-hidden', !lineTextEditing);
+  $('lineTextTag').classList.toggle('app-hidden', !lineTextEdit);
+  $('lineTextResetBtn').classList.toggle('app-hidden', !lineTextEdit);
+  $('lineTextStale').classList.toggle('app-hidden', !lineTextIsStale());
+  $('lineTextBtn').innerHTML = lineTextEditing ? 'เสร็จ' : qcIcon('edit', 18) + 'แก้ไข';
+}
+function toggleLineTextEdit(){
+  lineTextEditing = !lineTextEditing;
+  renderLineText();
+  if(lineTextEditing){ const el = document.getElementById('lineTextInput'); el.focus({preventScroll:true}); el.setSelectionRange(0, 0); el.scrollTop = 0; }
+}
+function useFormLineText(){
+  if(!confirm('ทิ้งข้อความที่แก้เอง แล้วกลับไปใช้ข้อความจากฟอร์มหรือไม่?')) return;
+  clearLineTextEdit();
+  renderLineText();
+}
+document.getElementById('lineTextInput').addEventListener('input', e=>{
+  const text = e.target.value, base = lineTextEdit ? lineTextEdit.base : buildMessage();
+  // ลบจนว่าง หรือแก้กลับเหมือนเดิม = ใช้ข้อความจากฟอร์ม
+  lineTextEdit = (text.trim() && text !== base) ? { text, base } : null;
+  renderLineText();
+});
+// ส่งซ้ำแบบไม่แก้รายงาน: ถ้ารอบก่อนแก้ข้อความเองไว้ ใช้ข้อความนั้น ไม่ย้อนกลับไปเป็นข้อความจากฟอร์ม
+function restoreLineTextForResend(doc){
+  if(!doc.lineTextEdit) return;
+  const mark = '🔁 ส่งซ้ำ (ไม่มีการแก้ไข)';
+  lineTextEdit = { text: doc.lineTextEdit.startsWith(mark) ? doc.lineTextEdit : mark + '\n' + doc.lineTextEdit, base: buildMessage() };
+  updatePreview();
+}
+
 function updatePreview(){
-  document.getElementById('preview').textContent = buildMessage();
+  renderLineText();
   renderTrackPreview();
   // แถวที่ระบบ Track ไม่อัปเดต — โชว์บนหน้าเว็บเฉยๆ ไม่ถามตอนส่ง ไม่ลง LINE (ดู untrackableFixRows())
   const untrackedEl = document.getElementById('untrackedWarning');
@@ -6456,7 +6513,7 @@ document.addEventListener('click', e=>{
 });
 
 function copyText(){
-  const text = buildMessage();
+  const text = lineMessage();
   navigator.clipboard.writeText(text).then(()=> showToast('คัดลอกข้อความแล้ว'))
     .catch(()=> showToast('คัดลอกไม่สำเร็จ ลองแตะค้างที่ข้อความแทน'));
 }
@@ -6921,12 +6978,18 @@ async function sendToLine(){
     const failedPhotos = state.photos.filter(p=> p.error).length;
     if(failedPhotos) photoSuffix += ` (แนบรูปไม่สำเร็จ ${failedPhotos} รูป)`;
 
-    const text = buildMessage();
+    if(lineTextIsStale() && !confirm('ข้อมูลในฟอร์มเปลี่ยนหลังจากที่แก้ข้อความ LINE เอง\n\nกด "ตกลง" = ส่งข้อความที่แก้ไว้\nกด "ยกเลิก" = กลับไปตรวจข้อความก่อน')){
+      renderLineText();
+      showToast('ยังไม่ได้ส่ง — ตรวจข้อความ LINE ก่อน');
+      return;
+    }
+    const formText = buildMessage();
+    const text = lineMessage();
     // ส่งซ้ำ → ตอบกลับ (อ้างอิง) ข้อความเดิมในกลุ่ม LINE เดิม (ผู้ใช้ขอ 2026-12-02) — quoteToken ของการส่งครั้งล่าสุด
     // เก็บไว้ในรายงาน (lineQuoteTokens: กลุ่ม → token) อ่านก่อน saveReportReliably() แทน originalReportDoc
     const prevQuoteTokens = (isResendOfExistingReport && originalReportDoc && originalReportDoc.lineQuoteTokens) || {};
     // ส่งเฉพาะที่แก้ (*** แก้ไขเพิ่มเติม ***) → แนบเฉพาะรูปที่เพิ่มใหม่ ไม่ส่งรูปเดิมซ้ำ
-    const editOnlySend = text.startsWith('*** แก้ไขเพิ่มเติม ***');
+    const editOnlySend = formText.startsWith('*** แก้ไขเพิ่มเติม ***');
     const prevPhotoKeys = new Set(((originalReportDoc && originalReportDoc.photos) || []).map(p=> p.driveUrl || p.name).filter(Boolean));
 
     // ต้องบันทึกรายงานลงระบบให้ได้ก่อนเสมอ ถึงจะส่งเข้า LINE — เดิมถ้าบันทึกไม่สำเร็จ
