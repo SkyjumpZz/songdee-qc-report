@@ -57,6 +57,12 @@ machines/sessions (not just in chat history).
     the one production endpoint before/after deploying (it's a
     read-only lookup, no write-path risk).
 
+## Desktop layout (v2.0.1, 2026-12-25)
+
+- Pages are centred next to the left menu, up to 1440px wide.
+- Form at 1240px and up: fields on the left, live LINE message on the right at every step (CSS only, `#previewCard`); action bar uses the same two columns.
+- Dashboard shows a hint in the empty detail panel; track cards sit in columns on wide screens.
+
 ## New look v2 (2026-12-25)
 
 - Shared `qc-look.css` (loaded after each page's inline style) and `qc-ui.js` (line icons, report card). Bump `?v=` in all four pages whenever either file changes.
