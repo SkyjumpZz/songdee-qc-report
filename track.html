@@ -11,11 +11,11 @@
 (function(){try{if(localStorage.getItem('sd-theme')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
-<meta name="app-version" content="1.0.1">
+<meta name="app-version" content="1.1.0">
 <title>เช็ค Track · SONGDEE GPS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@100..900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -92,7 +92,7 @@
   @media (prefers-reduced-motion: reduce){
     .ambient-orbs span{animation:none !important;}
   }
-    font-family:'Noto Sans Thai',sans-serif;
+    font-family:Anuphan,sans-serif;
     min-height:100vh;
   }
   ::-webkit-scrollbar{width:10px; height:10px;}
@@ -126,14 +126,14 @@
   .theme-toggle:hover{border-color:var(--accent); color:var(--accent);}
   header .eyebrow{
     display:inline-flex; align-items:center; gap:6px;
-    font-family:'IBM Plex Mono',monospace;
+    font-family:Anuphan,sans-serif;
     font-size:10.5px; letter-spacing:.1em; text-transform:uppercase;
     color:var(--accent); background:rgba(216,25,33,.1);
     border:1px solid rgba(216,25,33,.22); border-radius:var(--r-pill);
     padding:4px 10px; margin-bottom:10px;
   }
   header h1{
-    font-family:'Noto Sans Thai',sans-serif; font-weight:700; font-size:22px; margin:0;
+    font-family:Anuphan,sans-serif; font-weight:700; font-size:22px; margin:0;
     letter-spacing:-.01em;
   }
   .tester-bar{
@@ -240,7 +240,7 @@
   #histMore button{background:var(--bg-panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:9px 18px; font:inherit; cursor:pointer;}
   .page-tabs a, .page-tabs span.tab{
     flex:1; padding:9px 8px; border-radius:var(--r-sm); border:1px solid var(--line-soft);
-    background:var(--bg-panel-2); color:var(--text-dim); font-family:'Noto Sans Thai',sans-serif;
+    background:var(--bg-panel-2); color:var(--text-dim); font-family:Anuphan,sans-serif;
     font-size:13px; font-weight:600; text-align:center; text-decoration:none; cursor:pointer;
     transition:border-color .15s ease, color .15s ease, background .15s ease;
   }
@@ -273,11 +273,11 @@
     content:''; position:absolute; top:0; left:0; bottom:0; width:3px;
     background:var(--card-hue); opacity:.6;
   }
-  .card h2{font-family:'Noto Sans Thai',sans-serif; font-weight:600; font-size:15.5px; margin:0 0 12px;}
+  .card h2{font-family:Anuphan,sans-serif; font-weight:600; font-size:15.5px; margin:0 0 12px;}
   #changeLogRows .log-row{border:1px solid var(--line-soft); border-radius:var(--r-sm); padding:10px 12px; margin-bottom:8px; background:var(--bg-panel-2);}
   #changeLogRows .log-head{display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12.5px; flex-wrap:wrap;}
   #changeLogRows .log-actor{font-weight:600; color:var(--text);}
-  #changeLogRows .log-time{color:var(--text-faint); font-size:11px; font-family:'IBM Plex Mono',monospace;}
+  #changeLogRows .log-time{color:var(--text-faint); font-size:11px; font-family:Anuphan,sans-serif;}
   #changeLogRows .log-subject{font-size:12.5px; color:var(--text-dim); margin-top:5px;}
   #changeLogRows .action-badge{font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:var(--r-pill); text-transform:uppercase; letter-spacing:.03em;}
   #changeLogRows .action-badge.create{background:rgba(61,220,151,.14); color:var(--accent-2); border:1px solid rgba(61,220,151,.3);}
@@ -345,16 +345,15 @@
   @media (min-width:860px){ #list{grid-template-columns:repeat(auto-fill, minmax(540px,1fr)); align-items:start;} #list .ta-card{margin:0;} #list .err,#list .empty{grid-column:1 / -1;} }
   @media (max-width:640px){ .ta-sum b{font-size:18px;} .ta-tbl{font-size:12px;} }
 </style>
+<link rel="stylesheet" href="qc-look.css?v=1">
+<script src="qc-ui.js?v=1"></script>
 </head>
-<body>
-
-<div class="ambient-orbs" aria-hidden="true"><span></span><span></span></div>
+<body class="pg-track">
 
 <header>
   <div class="header-inner">
-    <button class="theme-toggle" id="themeToggleBtn" type="button" onclick="toggleTheme()" title="สลับโหมดขาว/ดำ">🌙</button>
-    <div class="eyebrow">SONGDEE GPS · เทสช่าง</div>
-    <h1>เช็ค Track</h1>
+    <button class="theme-toggle" id="themeToggleBtn" type="button" onclick="toggleTheme()" title="สลับโหมดสว่าง/มืด" aria-label="สลับโหมดสว่างและมืด"></button>
+    <a class="brand" href="index.html"><svg aria-hidden="true" width="26" height="34" viewBox="0 0 26 34"><path d="M13 0c7.2 0 13 5.8 13 13 0 9-13 21-13 21S0 22 0 13C0 5.8 5.8 0 13 0z" fill="#D0121B"/><circle cx="13" cy="13" r="5.5" fill="#fff"/></svg><span><b>SONGDEE GPS</b><small>ตรวจงานช่าง</small></span></a>
     <div class="tester-bar" id="testerBar" style="display:none">
       <span>ผู้ทดสอบ: <span class="who" id="testerName"></span></span>
       <span>
@@ -363,20 +362,22 @@
       </span>
     </div>
     <div class="page-tabs" id="pageTabs" style="display:none">
-      <a href="index.html">Dashboard</a>
-      <a href="form.html">ฟอร์ม</a>
-      <a href="history.html">ประวัติ</a>
-      <span class="tab active">เช็ค Track</span>
+      <a href="index.html"><span data-ic="home" data-size="22"></span>หน้าหลัก</a>
+      <a href="form.html"><span data-ic="edit" data-size="22"></span>ฟอร์ม</a>
+      <a href="history.html"><span data-ic="clock" data-size="22"></span>ประวัติ</a>
+      <a href="track.html" class="active nav-sa app-hidden" aria-current="page"><span data-ic="track" data-size="22"></span>เช็ค Track</a>
+      <a href="index.html#settings" class="nav-sa app-hidden"><span data-ic="gear" data-size="22"></span>ตั้งค่า</a>
     </div>
   </div>
 </header>
 
 <main>
+  <div class="page-top"><div class="page-ttl"><h1 class="page-h">เช็ค Track</h1><p class="page-sub">รายงาน QC ตรงกับชีต Tracking หรือไม่</p></div></div>
   <div class="ta-bar app-hidden" id="taBar">
     <span>วันที่งาน</span>
     <input type="date" id="taDate" onchange="loadAudit()">
     <select id="taFilter" onchange="renderAudit()"><option value="">ทุกรายงาน</option><option value="bad">เฉพาะที่ไม่ตรง</option></select>
-    <button type="button" onclick="loadAudit()">↻ เช็คใหม่</button>
+    <button type="button" onclick="loadAudit()">เช็คใหม่</button>
   </div>
   <div class="ta-note app-hidden" id="taNote">เทียบสิ่งที่รายงาน QC ส่งไป กับแถวในชีต Tracking <b>ตอนนี้</b> (MDVR / AI Box / ADAS / DMS / Momenta) — อ่านอย่างเดียว ไม่แก้ชีต · ถ้ามีคนแก้ชีตเองทีหลัง ก็จะขึ้นว่าไม่ตรงเหมือนกัน · ✓ ตรง · ✗ ไม่ตรง · ℹ แสดงให้ดู (เทียบอัตโนมัติไม่ได้)</div>
   <div class="ta-sum app-hidden" id="taSum"></div>
@@ -407,7 +408,7 @@ function escapeHtmlLite(s){
 function doLogout(){ _auth.signOut().then(()=>{ location.href = 'index.html'; }); }
 function syncThemeToggleIcon(){
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-  document.getElementById('themeToggleBtn').textContent = isDark ? '☀️' : '🌙';
+  document.getElementById('themeToggleBtn').innerHTML = qcIcon(isDark ? 'sun' : 'moon', 21);
 }
 function toggleTheme(){
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
@@ -578,11 +579,10 @@ function renderAudit(){
     const open = auditOpen.has(r.id) || (s.bad > 0 && !auditOpen.has('x' + r.id));
     const tech = (r.onSiteTechNames && r.onSiteTechNames.length ? r.onSiteTechNames.join('+') : '') || r.techName || '';
     const t = r.createdAt ? new Date(r.createdAt).toLocaleTimeString('th-TH', {hour:'2-digit', minute:'2-digit'}) : '';
-    const plateTxt = r.tpl === 'remove' && r.newPlate ? `${r.plate} → ${r.newPlate}` : (r.plate || '-');
     const badge = s.bad ? `<span class="ta-badge bad">ไม่ตรง ${s.bad} ช่อง</span>` : (s.ok ? `<span class="ta-badge ok">ตรงทั้งหมด ${s.ok} ช่อง</span>` : `<span class="ta-badge info">ไม่มีช่องให้เทียบ</span>`);
     const rows = c.map(x=> `<tr class="${x.st}"><td>${escapeHtmlLite(x.field)}<div class="sh">${escapeHtmlLite(x.sheet)}${x.row ? ' #' + x.row : ''}</div></td><td>${escapeHtmlLite(x.expect)}</td><td class="now">${escapeHtmlLite(x.now)}</td><td class="st">${x.st === 'ok' ? '✓' : x.st === 'bad' ? '✗' : 'ℹ'}</td></tr>`).join('');
     return `<div class="ta-card ${s.bad ? 'bad' : ''}">
-      <div class="ta-head" onclick="toggleAudit('${r.id}', ${open})"><span class="pl">${escapeHtmlLite(plateTxt)}</span>
+      <div class="ta-head" onclick="toggleAudit('${r.id}', ${open})">${qcPlateHtml(r)}
         <span class="mt">${escapeHtmlLite(r.customer || '-')} · ${escapeHtmlLite(TEMPLATE_LABELS[r.tpl] || r.tpl || '')}${tech ? ' · ' + escapeHtmlLite(tech) : ''}${t ? ' · ' + t : ''}</span><span class="sp"></span>${badge}</div>
       ${open ? `<table class="ta-tbl"><tr><th>ชีต / ช่อง</th><th>QC บอก</th><th>ในชีตตอนนี้</th><th></th></tr>${rows}</table>
       <div class="ta-acts"><a href="form.html?report=${encodeURIComponent(r.id)}">เปิดรายงาน</a><a href="form.html?report=${encodeURIComponent(r.id)}&retrack=1">Track ให้ใหม่</a></div>` : ''}
@@ -629,6 +629,7 @@ _auth.onAuthStateChanged(async user=>{
     document.getElementById('testerName').textContent = role.techName;
     document.getElementById('testerBar').style.display = 'flex';
     document.getElementById('pageTabs').style.display = 'flex';
+    qcShowAdminNav(!!role.superAdmin);
     if(!role.superAdmin){ listEl.className = ''; listEl.innerHTML = '<div class="err">หน้านี้สำหรับ Super Admin เท่านั้น</div>'; return; }
     ['taBar', 'taNote'].forEach(id=> document.getElementById(id).classList.remove('app-hidden'));
     const pad = n=> String(n).padStart(2, '0'), now = new Date();
