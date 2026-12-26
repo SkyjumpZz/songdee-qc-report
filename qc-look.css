@@ -184,8 +184,6 @@ body.pg-form{padding-bottom:190px;}
 .qc-step.cur b{font-weight:700; color:var(--text);} .qc-step.cur .bar, .qc-step.cur .bar i{background:var(--brand);}
 .qc-step.miss span{color:var(--wn);}
 .form-col{display:contents;}
-#appMain[data-cur="1"] [data-step]:not([data-step="1"]), #appMain[data-cur="2"] [data-step]:not([data-step="2"]),
-#appMain[data-cur="3"] [data-step]:not([data-step="3"]), #appMain[data-cur="4"] [data-step]:not([data-step="4"]){display:none !important;}
 .tpl-tabs{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; padding:0; border:0; background:transparent; border-radius:0; margin:0;}
 .tpl-tabs button{grid-column:span 2; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-height:80px; padding:6px 4px; border:1px solid var(--line); border-radius:14px; background:var(--bg-input); color:var(--text); font-size:15px; line-height:1.25;}
 .tpl-tabs button:nth-child(n+4){grid-column:span 3; flex-direction:row; min-height:56px;}
@@ -257,8 +255,6 @@ body.pg-form{padding-bottom:190px;}
 .action-missing.ok{color:var(--accent-2);}
 .actionbar .btn-primary, .actionbar .btn-red{min-height:56px; font-size:17px; flex:2;} .actionbar .btn-secondary{min-height:56px; flex:1;}
 #untrackedWarning{max-width:688px; margin:0 auto 10px !important; font-size:14px;}
-.actionbar:is([data-cur="4"],[data-cur="all"]) .only-next{display:none;} .actionbar:not([data-cur="4"],[data-cur="all"]) .only-send{display:none !important;}
-.actionbar[data-cur="1"] #untrackedWarning, .actionbar[data-cur="3"] #untrackedWarning{display:none;}
 @media (max-width:999px){ .pg-form #pageTabs{display:none;} }
 @media (min-width:1000px){ .tester-bar .phone-nav{display:none;} }
 @media (min-width:1000px){
@@ -303,6 +299,14 @@ body.pg-form{padding-bottom:190px;}
 @media (min-width:1000px){ .hf-date{flex:0 1 400px;} .hf-bar input[type=search]{flex:1 1 320px;} .hf-bar select{flex:0 1 190px;} .scope-toggle span.tab{flex:0 0 auto; padding:0 18px;}
   .pg-hist #list{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 16px; align-items:start;} .pg-hist .history-item-wrap{margin:0;} .pg-hist #list > :not(.history-item-wrap){grid-column:1 / -1;} }
 @media (min-width:860px){ #list:has(> .ta-card){display:grid; gap:12px 16px;} }
+/* จอเล็ก: หัวฟอร์มเลื่อนหาย เหลือแถบหมวดติดบน · ข้อที่ขาดเป็นแถวเดียวเลื่อนข้างได้ */
+@media (max-width:1239px){
+  .form-top{top:-66px;}
+  .action-missing{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none;} .action-missing > *{flex:none;}
+}
+@media (min-width:1000px) and (max-width:1239px){ .form-top{top:-78px;} }
+@media (min-width:700px) and (max-width:1239px){ .stk-seg button{flex:1 1 90px;} }
+@media (max-width:560px){ #jobInfoCard > .row2:has(#jobDateDay) > *{flex:1 1 100%; grid-column:1 / -1;} }
 /* ฟอร์มบนจอคอม: ทั้งฟอร์มหน้าเดียว ซ้าย = งานและสิ่งที่ทำ · ขวา = ตรวจ รูป ข้อความ LINE */
 @media (min-width:1240px){
   .pg-form #appMain:not(.app-hidden){display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; align-items:start; max-width:1440px; padding-top:0; padding-bottom:28px;}
@@ -332,7 +336,6 @@ body.pg-form{padding-bottom:190px;}
 .lt-head{display:flex; align-items:center; gap:10px; min-height:44px; flex:none;}
 .lt-tag{font-size:13px; font-weight:600; padding:3px 9px; border-radius:8px; background:var(--wn-soft); color:var(--wn);}
 .lt-btn{margin-left:auto; min-height:44px; padding:0 14px; display:inline-flex; align-items:center; gap:7px;}
-#appMain:not([data-cur="4"],[data-cur="all"]) .lt-btn, #appMain:not([data-cur="4"],[data-cur="all"]) .lt-reset{display:none;}
 #lineTextInput{width:100%; box-sizing:border-box; height:60vh; min-height:280px; font-family:inherit; font-size:16px; line-height:1.65; padding:14px; resize:vertical;}
 .lt-note{font-size:14px; color:var(--text-dim); margin-top:10px;}
 .lt-stale{font-size:14px; background:var(--wn-soft); color:var(--wn); border-radius:12px; padding:10px 12px; margin-bottom:10px;}
