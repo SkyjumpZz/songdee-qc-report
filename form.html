@@ -15,7 +15,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>รายงานตรวจสอบงานช่าง</title>
-<meta name="app-version" content="2.2.0">
+<meta name="app-version" content="2.3.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -693,7 +693,7 @@
     .photo-grid{grid-template-columns:repeat(4, 1fr);}
   }
 </style>
-<link rel="stylesheet" href="qc-look.css?v=4">
+<link rel="stylesheet" href="qc-look.css?v=5">
 <script src="qc-ui.js?v=2"></script>
 </head>
 <body class="pg-form">
@@ -737,6 +737,7 @@
     <span id="editingBannerText"></span>
     <span class="logout" onclick="startNewReport()">ปิด</span>
   </div>
+  <div class="form-col">
   <div class="card" id="tplCard" data-step="1">
     <div class="card-title">ประเภทงาน</div>
     <div class="tpl-tabs" id="tplTabs"></div>
@@ -937,6 +938,8 @@
       <textarea id="tapIoInput" rows="2" placeholder="เช่น IO2 = PTO"></textarea>
     </div>
   </div>
+  </div>
+  <div class="form-col">
   <div class="card" id="stickerCard" data-step="3">
     <div class="card-title">ตรวจสอบสติ๊กเกอร์ 3 จุด</div>
     <div class="sticker-grid" id="stickerGrid"></div>
@@ -947,8 +950,8 @@
   </div>
   <div class="card" id="checklistCard" data-step="3">
     <div class="card-title">รายการตรวจสอบ<span class="check-count" id="checkCount"></span></div>
+    <button type="button" class="btn-line" id="checkAllBtn" onclick="checkAllSimpleItems()"><span data-ic="check" data-size="20"></span>ติ๊กข้อที่เหลือทั้งหมด</button>
     <div id="checklistItems"></div>
-    <button type="button" class="btn-add" id="checkAllBtn" onclick="checkAllSimpleItems()">ติ๊กทั้งหมด (เฉพาะข้อที่เป็นช่องติ๊ก)</button>
   </div>
   <div class="card" id="photoCard" data-step="4">
     <div class="card-title">แนบรูปภาพ</div>
@@ -967,10 +970,11 @@
     <button type="button" class="btn-line lt-reset app-hidden" id="lineTextResetBtn" onclick="useFormLineText()">กลับไปใช้ข้อความจากฟอร์ม</button>
     <div class="missing-badge" id="missingBadge"></div>
   </div>
+  </div>
 </main>
 <div class="actionbar app-hidden" id="actionBar" data-cur="1">
   <div class="hint app-hidden" id="untrackedWarning" style="color:var(--danger); white-space:pre-line;"></div>
-  <div class="action-missing" id="actionMissing" onclick="jumpToFirstMissing()"></div>
+  <div class="action-missing" id="actionMissing" role="group" aria-label="ข้อที่ยังขาด"></div>
   <div class="actionbar-inner">
     <button type="button" class="btn-red only-next" id="nextStepBtn" onclick="jumpToQcStep(qcCurStep + 1)"></button>
     <button type="button" class="btn-secondary only-send" onclick="copyText()"><span data-ic="copy"></span>คัดลอก</button>
@@ -4904,8 +4908,30 @@ function renderStickers(){
   STICKERS.forEach(s=>{
     const row = document.createElement('div');
     row.className = 'sticker-row';
+    row.dataset.miss = s.text;
     const name = document.createElement('div');
     name.className='name'; name.textContent = s.text;
+    // ตัวเลือกไม่เกิน 6 = ปุ่มกดครั้งเดียว · Admin ตั้งไว้เยอะกว่านั้น = dropdown เหมือนเดิม
+    const opts = STATUS_OPTS.sticker.filter(o=> o !== STICKER_PLACEHOLDER);
+    const cur = state.stickers[s.key];
+    if(opts.length <= 6 && (!cur || cur === STICKER_PLACEHOLDER || opts.includes(cur))){
+      const seg = document.createElement('div');
+      seg.className = 'stk-seg'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', s.text);
+      opts.forEach(opt=>{
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = opt;
+        b.setAttribute('aria-pressed', String(cur === opt));
+        b.onclick = ()=>{
+          state.stickers[s.key] = opt;
+          seg.querySelectorAll('button').forEach(x=> x.setAttribute('aria-pressed', String(x === b)));
+          updatePreview();
+        };
+        seg.appendChild(b);
+      });
+      row.append(name, seg);
+      grid.appendChild(row);
+      return;
+    }
     const sel = document.createElement('select');
     sel.required = true;
     STATUS_OPTS.sticker.forEach(opt=>{
@@ -4925,7 +4951,8 @@ function renderChecklist(){
   wrap.innerHTML = '';
   TEMPLATES[state.tpl].checklist.forEach(item=>{
     const box = document.createElement('div');
-    box.className = 'check-item';
+    box.className = 'check-item' + (item.type === 'steelbox' || item.type === 'db9' ? ' wide' : '');
+    box.dataset.miss = item.text;
     const lbl = document.createElement('div');
     lbl.className = 'lbl';
     lbl.innerHTML = `<span class="mark">🔺</span><span>${item.text}</span>`;
@@ -6340,7 +6367,7 @@ function autoOpenFilledFolds(){
   });
 }
 function checkAllSimpleItems(){
-  (TEMPLATES[state.tpl].checklist || []).forEach(item=>{ if(item.type !== 'steelbox' && item.type !== 'db9') state.checklist[item.key] = true; });
+  (TEMPLATES[state.tpl].checklist || []).forEach(item=>{ if(item.type !== 'steelbox' && item.type !== 'db9' && !state.checklist[item.key]) state.checklist[item.key] = true; });
   renderChecklist();
   updatePreview();
 }
@@ -6351,7 +6378,6 @@ function qcStepOfMissing(m){
   if((TEMPLATES[state.tpl].checklist || []).some(i=> m === i.text || m.startsWith(i.text + ' '))) return 3;
   return 2;
 }
-let _qcMissingFirstStep = 0;
 function updateQcSteps(missing){
   const nav = document.getElementById('qcSteps');
   if(!nav) return;
@@ -6365,41 +6391,85 @@ function updateQcSteps(missing){
     { n:3, label:'ตรวจสอบ', miss: by[3].length, pct: ckTotal ? (ckTotal - by[3].length) / ckTotal : 1 },
     { n:4, label:'รูป / ส่ง', miss: by[4].length, pct: photoCount ? 1 : 0, note: photoCount ? `${photoCount} รูป` : (by[4].length ? 'ต้องมีรูป' : 'ไม่บังคับ') },
   ];
-  const firstMiss = steps.find(st=> st.miss);
-  _qcMissingFirstStep = firstMiss ? firstMiss.n : 0;
   nav.innerHTML = steps.map(st=>{
     const status = st.note || (st.miss ? `ขาด ${st.miss}` : 'ครบ');
-    const on = st.n === qcCurStep;
+    const on = st.n === qcCurStep && !qcWide.matches;
     const cls = ['qc-step', on ? 'cur' : '', st.miss ? 'miss' : (st.n < 4 ? 'done' : '')].join(' ');
     return `<button type="button" class="${cls}"${on ? ' aria-current="step"' : ''} onclick="jumpToQcStep(${st.n})"><div class="bar"><i style="width:${Math.round(st.pct * 100)}%"></i></div><b>${st.label}</b><span>${status}</span></button>`;
   }).join('');
   document.getElementById('checkCount').textContent = `${ckTotal - by[3].length} / ${ckTotal} (รวมสติ๊กเกอร์)`;
-  // แถบล่าง: ขั้น 1–3 บอกเฉพาะที่ขาดในขั้นนั้น · ขั้นสุดท้ายบอกทั้งหมดก่อนส่ง
-  const here = qcCurStep < 4 ? by[qcCurStep] : missing;
+  // แถบล่าง: ขั้น 1–3 บอกเฉพาะที่ขาดในขั้นนั้น · ขั้นสุดท้าย/หน้าเดียวบนคอม บอกทั้งหมดก่อนส่ง
+  const all = qcWide.matches || qcCurStep === 4;
+  const here = all ? missing : by[qcCurStep];
   const am = document.getElementById('actionMissing');
-  am.textContent = here.length ? `ยังขาด ${here.length} ข้อ: ${here.slice(0, 3).join(' · ')}${here.length > 3 ? ' …' : ''}` : (qcCurStep < 4 ? 'ขั้นนี้ครบแล้ว' : 'ครบแล้ว พร้อมส่ง');
+  renderMissingChips(am, here, all ? 'ครบแล้ว พร้อมส่ง' : 'ขั้นนี้ครบแล้ว');
   am.classList.toggle('ok', !here.length);
-  document.getElementById('formStepTitle').textContent = QC_STEP_TITLES[qcCurStep];
+  document.getElementById('formStepTitle').textContent = qcWide.matches ? 'รายงานตรวจงาน' : QC_STEP_TITLES[qcCurStep];
   document.getElementById('formStepSub').textContent = [TEMPLATES[state.tpl].label, state.customer].filter(Boolean).join(' · ');
   const plateTag = document.getElementById('formPlateTag');
   plateTag.textContent = state.plate || '';
-  plateTag.classList.toggle('app-hidden', !state.plate || qcCurStep === 1);
+  plateTag.classList.toggle('app-hidden', !state.plate || (qcCurStep === 1 && !qcWide.matches));
   if(qcCurStep < 4) document.getElementById('nextStepBtn').innerHTML = `ถัดไป: ${steps[qcCurStep].label}` + qcIcon('arrow', 21);
   autoOpenFilledFolds();
 }
 // แสดงทีละขั้น — ช่องของทุกขั้นยังอยู่ในหน้าเดิม แค่ซ่อนด้วย CSS ค่าที่กรอกไม่หาย
 let qcCurStep = 1;
 const QC_STEP_TITLES = { 1:'งานอะไร คันไหน', 2:'ทำอะไรไปบ้าง', 3:'ตรวจสอบก่อนส่ง', 4:'รูป และส่ง' };
+// คอมจอกว้าง = ทั้งฟอร์มหน้าเดียว 2 ฝั่ง (data-cur="all") แถบขั้นตอนใช้เลื่อนไปที่หมวดนั้นแทน
+const qcWide = window.matchMedia('(min-width:1240px)');
+if(qcWide.matches) document.getElementById('appMain').dataset.cur = document.getElementById('actionBar').dataset.cur = 'all';
+qcWide.addEventListener('change', ()=>{ jumpToQcStep(qcCurStep); });
+// ข้อที่ขาด = ปุ่มกดไปที่ช่องนั้น · สติ๊กเกอร์และรายการตรวจรวมเป็นปุ่มเดียว ไม่งั้นยาวเต็มจอ
+function renderMissingChips(am, here, okText){
+  const isStk = m=> STICKERS.some(s=> s.text === m);
+  const stk = here.filter(isStk), chk = here.filter(m=> !isStk(m) && qcStepOfMissing(m) === 3);
+  const chips = here.filter(m=> qcStepOfMissing(m) !== 3).map(m=> [m, m === PHOTO_MISSING_TEXT ? 'รูป' : m.replace(/ \(.*\)$/, '').replace('อย่างน้อย 1 รายการ', '')]);
+  if(stk.length) chips.push([stk[0], `สติ๊กเกอร์ ${stk.length} จุด`]);
+  if(chk.length) chips.push([chk[0], `รายการตรวจ ${chk.length} ข้อ`]);
+  chips.sort((a, b)=> qcStepOfMissing(a[0]) - qcStepOfMissing(b[0]));
+  const sig = JSON.stringify([chips, okText]);
+  if(am.dataset.sig === sig) return;
+  am.dataset.sig = sig;
+  am.replaceChildren(Object.assign(document.createElement('span'), { textContent: chips.length ? 'ยังขาด' : okText }),
+    ...chips.map(([m, label])=> Object.assign(document.createElement('button'), { type:'button', textContent:label, title:'ไปที่ช่องนี้', onclick:()=> goToMissing(m) })));
+}
+function missingTarget(m){
+  const $ = id=> document.getElementById(id);
+  const row = [...document.querySelectorAll('[data-miss]')].find(e=> m === e.dataset.miss || m.startsWith(e.dataset.miss + ' '));
+  if(row) return row;
+  if(m === PHOTO_MISSING_TEXT) return $('photoCard');
+  if(/ทะเบียนใหม่/.test(m)) return $('jobNewPlate');
+  if(/ทะเบียน/.test(m)) return $('jobPlate');
+  if(/วันที่/.test(m)) return $('jobDateDay');
+  return /ปัญหา|Issue/.test(m) ? $('problemsCard') : $('fixesCard');
+}
+function goToMissing(m){
+  const step = qcStepOfMissing(m);
+  if(!qcWide.matches && qcCurStep !== step) jumpToQcStep(step);
+  const el = missingTarget(m);
+  if(!el) return;
+  el.scrollIntoView({ block:'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  el.classList.remove('miss-flash'); void el.offsetWidth; el.classList.add('miss-flash');
+  const f = el.matches('input, select') ? el : (el.querySelector('input:not([type=file]), select, textarea') || el.querySelector('button:not(.btn-remove)'));
+  if(f) f.focus({ preventScroll:true });
+}
 function jumpToQcStep(n){
   qcCurStep = Math.min(4, Math.max(1, n));
+  if(qcWide.matches){
+    document.getElementById('appMain').dataset.cur = document.getElementById('actionBar').dataset.cur = 'all';
+    updateQcSteps(getMissingFields());
+    const first = document.querySelector(`#appMain [data-step="${qcCurStep}"]`);
+    const top = qcCurStep === 1 ? 0 : first.getBoundingClientRect().top + window.scrollY - document.querySelector('.form-top').offsetHeight - 16;
+    window.scrollTo(0, Math.max(0, top));
+    return;
+  }
   if(qcCurStep !== 4 && lineTextEditing){ lineTextEditing = false; renderLineText(); }
   document.getElementById('appMain').dataset.cur = qcCurStep;
   document.getElementById('actionBar').dataset.cur = qcCurStep;
   updateQcSteps(getMissingFields());
   window.scrollTo(0, 0);
 }
-function qcStepBack(){ if(qcCurStep > 1) jumpToQcStep(qcCurStep - 1); else location.href = 'index.html'; }
-function jumpToFirstMissing(){ if(_qcMissingFirstStep) jumpToQcStep(_qcMissingFirstStep); }
+function qcStepBack(){ if(qcCurStep > 1 && !qcWide.matches) jumpToQcStep(qcCurStep - 1); else location.href = 'index.html'; }
 
 // ===== แก้ข้อความ LINE เองในขั้นสุดท้าย (ผู้ใช้ขอ 2026-12-25) =====
 // แก้เฉพาะข้อความที่ส่ง/คัดลอก — รายงานและชีต Tracking ยังมาจากฟอร์มเหมือนเดิม
