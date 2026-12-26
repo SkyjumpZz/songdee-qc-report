@@ -324,7 +324,7 @@ body.pg-form{padding-bottom:190px;}
 }
 @media (min-width:1000px) and (max-width:1239px){ .form-top{top:-78px;} }
 @media (min-width:700px) and (max-width:1239px){ .stk-seg button{flex:1 1 90px;} }
-@media (max-width:560px){ #jobInfoCard > .row2:has(#jobDateDay) > *{flex:1 1 100%; grid-column:1 / -1;} }
+@media (max-width:560px), (min-width:1240px) and (max-width:1499px){ #jobInfoCard > .row2:has(#jobDateDay) > *{flex:1 1 100%; grid-column:1 / -1;} }
 /* ฟอร์มบนจอคอม: ทั้งฟอร์มหน้าเดียว ซ้าย = งานและสิ่งที่ทำ · ขวา = ตรวจ รูป ข้อความ LINE */
 @media (min-width:1240px){
   .pg-form #appMain:not(.app-hidden){display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; align-items:start; max-width:1440px; padding-top:0; padding-bottom:28px;}
