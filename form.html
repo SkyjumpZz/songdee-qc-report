@@ -831,7 +831,7 @@
     <div class="card-title">ปัญหา</div>
     <div class="stock-lock-banner app-hidden" id="issueBanner"></div>
     <div id="problemRows"></div>
-    <button class="btn-add" onclick="addProblemRow()">+ เพิ่มปัญหา</button>
+    <button class="btn-add" id="addProblemBtn" onclick="addProblemRow()">+ เพิ่มปัญหา</button>
   </div>
   <div class="card" id="fixesCard" data-step="2">
     <div class="card-title"><span id="fixesCardTitle">แก้ไข</span></div>
@@ -950,7 +950,7 @@
   </div>
   <div class="card" id="checklistCard" data-step="3">
     <div class="card-title">รายการตรวจสอบ<span class="check-count" id="checkCount"></span></div>
-    <button type="button" class="btn-line" id="checkAllBtn" onclick="checkAllSimpleItems()"><span data-ic="check" data-size="20"></span>ติ๊กข้อที่เหลือทั้งหมด</button>
+    <button type="button" class="btn-line" id="checkAllBtn" onclick="onCheckAllBtn()"></button>
     <div id="checklistItems"></div>
   </div>
   <div class="card" id="photoCard" data-step="4">
@@ -2089,6 +2089,7 @@ function removeUnassignsMdvr(){
 // เก็บเป็นแถว fixes ปกติ (auto = ป้ายของชิ้นนั้น): ถอด = section "remove" (oldModel = ป้ายจากประวัติ),
 // ย้าย = เพิ่มแถว "install" ที่รู้คอลัมน์ปลายทางแน่นอน (targetColumn/targetValue = ค่าเดิมในชีต, CH เปลี่ยนได้)
 // เส้นทาง write-back/ข้อความ LINE/ประวัติเดิมใช้ได้ทั้งหมด ไม่ต้องเก็บสถานะแยก
+const MOVE_ACT_SHORT = { mv:'ย้าย', rm:'ถอดเก็บ', st:'อยู่เดิม' };
 const MOVE_ACT_LABEL = { mv:'ย้ายไปคันใหม่', rm:'ถอดเก็บ', st:'อยู่คันเดิม' };
 function moveItems(){ return (vehicleOldModels || []).filter(m=> m && m.column && m.label); }
 function moveActOf(label){
@@ -2141,8 +2142,8 @@ function renderMoveSet(){
   const on = state.tpl === 'remove';
   panel.classList.toggle('app-hidden', !on);
   const t1 = document.getElementById('removeOldTitle'), t2 = document.getElementById('removeNewTitle');
-  if(t1) t1.textContent = on ? '① ถอด (เพิ่มเอง — ของที่ไม่อยู่ในรายการด้านบน)' : '① ถอด';
-  if(t2) t2.textContent = on ? '② ติดตั้ง (เพิ่มเอง — ของใหม่ที่ติดคันใหม่)' : '② ติดตั้ง';
+  if(t1) t1.textContent = on ? '① ถอดของอื่น' : '① ถอด';
+  if(t2) t2.textContent = on ? '② ติดของใหม่ที่คันใหม่' : '② ติดตั้ง';
   if(!on) return;
   // เปลี่ยนทะเบียนเก่าแล้ว — ของที่เลือกไว้จากทะเบียนก่อนหน้าต้องไม่ค้าง (เดิมค้างอยู่ในข้อความ LINE/การเขียนชีต
   // ทั้งที่ไม่โชว์ในแผง ทำให้ขึ้นของ 2 คันปนกัน)
@@ -2163,9 +2164,9 @@ function renderMoveSet(){
     const act = moveActOf(it.label);
     const inst = state.fixes.find(r=> r.auto === it.label && r.section === 'install');
     const chSel = (act === 'mv' && /^Ch[1-9]$/.test(it.column))
-      ? `<select onchange="setMoveCh(${i}, this.value)">${MDVR_CHANNEL_OPTIONS.map(c=> `<option value="${c}" ${((inst && inst.ch) || it.column) === c ? 'selected' : ''}>${c} บนคันใหม่${c === it.column ? ' (ช่องเดิม)' : ''}</option>`).join('')}</select>` : '';
-    return `<div class="move-row"><div class="nm">${esc(it.label)}</div><div class="move-seg">${['mv','rm','st'].map(k=>
-      `<button type="button" class="${k}${act === k ? ' on' : ''}" onclick="setMoveAct(${i}, '${k}')">${MOVE_ACT_LABEL[k]}</button>`).join('')}</div>${chSel}</div>`;
+      ? `<select onchange="setMoveCh(${i}, this.value)">${MDVR_CHANNEL_OPTIONS.map(c=> `<option value="${c}" ${((inst && inst.ch) || it.column) === c ? 'selected' : ''}>${c === it.column ? `${c} เหมือนเดิม` : `ไป ${c}`}</option>`).join('')}</select>` : '';
+    return `<div class="move-row"><div class="nm">${esc(it.label)}${chSel}</div><div class="move-seg">${['mv','rm','st'].map(k=>
+      `<button type="button" class="${k}${act === k ? ' on' : ''}" aria-pressed="${act === k}" title="${MOVE_ACT_LABEL[k]}" onclick="setMoveAct(${i}, '${k}')">${MOVE_ACT_SHORT[k]}</button>`).join('')}</div></div>`;
   }).join('');
 }
 
@@ -2217,7 +2218,10 @@ function renderTrackPreview(){
     if(moved && newPlateHasMdvr === true)
       out.push(ln('ตรวจ', 'bad', `${newP} มี MDVR ใน Tracking อยู่แล้ว — ระบบจะไม่ย้ายทับ ตรวจสอบทะเบียนก่อนส่ง`));
   }catch(e){ console.error('[track preview]', e); }
-  document.getElementById('trackPreview').innerHTML = out.length ? out.join('')
+  // คำเตือนโชว์ตลอด ที่เหลือพับไว้ — ถอดย้ายทั้งคันมีเป็นสิบบรรทัด
+  const warn = out.filter(h=> h.includes('tp-tag bad')), rest = out.filter(h=> !h.includes('tp-tag bad'));
+  const box = document.getElementById('trackPreview'), wasOpen = !!box.querySelector('details[open]');
+  box.innerHTML = out.length ? warn.join('') + (rest.length ? `<details${wasOpen ? ' open' : ''}><summary>ดูทั้งหมด ${rest.length} รายการ</summary>${rest.join('')}</details>` : '')
     : `<div class="ln"><span>ยังไม่มีอะไรจะลง Tracking — เลือกของที่ย้าย/ถอดด้านบนก่อน</span></div>`;
 }
 // ทะเบียนที่ข้อมูลการติดตั้ง (เช็คลิสต์) ควรลง — ถอดย้ายคันคือคันใหม่เสมอ
@@ -2329,7 +2333,7 @@ async function pushMdvrChecklist(){
 // read-only summary, doesn't affect what gets submitted.
 function renderVehicleEquipmentBanner(){
   const banner = document.getElementById('vehicleEquipmentBanner');
-  if(!tplHasOldModel(state.tpl) || !vehicleOldModels.length){
+  if(!tplHasOldModel(state.tpl) || !vehicleOldModels.length || state.tpl === 'remove'){ // ถอดย้าย: แผงของบนรถบอกครบทุกชิ้นอยู่แล้ว
     banner.classList.add('app-hidden');
     banner.textContent = '';
     return;
@@ -3209,7 +3213,9 @@ function loadReportIntoForm(doc){
   isQuickResend = false; // caller (loadReportFromUrlIfAny()) sets this true right after, only for &autosend=1
   selectedAssignmentId = null;
   clearLineTextEdit();
+  checklistFolded = false;
   fixRowExpandedOverride = {}; // ล้าง override ของรายงานก่อนหน้า ไม่งั้น idx ชนกับรายงานนี้
+  problemsOpen = false;
   state = {
     tpl: doc.tpl || 'upgrade',
     date: doc.date || '',
@@ -3330,6 +3336,7 @@ function startNewReport(){
   isResendOfExistingReport = false;
   isQuickResend = false;
   fixRowExpandedOverride = {};
+  problemsOpen = false;
   state = defaultState();
   clearLineTextEdit();
   document.getElementById('editingBanner').classList.add('app-hidden');
@@ -3363,6 +3370,7 @@ function startNextVehicle(){
   isResendOfExistingReport = false;
   isQuickResend = false;
   fixRowExpandedOverride = {};
+  problemsOpen = false;
   state = defaultState();
   state.date = keepDate;
   state.customer = keepCustomer;
@@ -3963,8 +3971,13 @@ function renderTabs(){
   renderVehicleEquipmentBanner();
 }
 
+// งานที่ไม่ใช่ซ่อมไม่บังคับปัญหา — ยังไม่ได้พิมพ์อะไรก็เหลือแค่ปุ่มเพิ่ม
+let problemsOpen = false;
+function problemsHidden(){ return state.tpl !== 'repair' && !problemsOpen && !state.problems.some(p=> String(p.symptom || '').trim()); }
 function addProblemRow(){
-  state.problems.push({symptom:""});
+  const reveal = problemsHidden() && state.problems.length;
+  problemsOpen = true;
+  if(!reveal) state.problems.push({symptom:""});
   renderProblemRows();
   updatePreview();
 }
@@ -3976,6 +3989,10 @@ function removeProblemRow(idx){
 function renderProblemRows(){
   const container = document.getElementById('problemRows');
   container.innerHTML = '';
+  const hidden = problemsHidden();
+  document.getElementById('problemsCard').classList.toggle('slim', hidden);
+  document.getElementById('addProblemBtn').textContent = hidden ? '+ เพิ่มปัญหา (ถ้ามี)' : '+ เพิ่มปัญหา';
+  if(hidden) return;
   state.problems.forEach((row, idx)=>{
     const line = document.createElement('div');
     line.className = 'problem-row';
@@ -4015,16 +4032,19 @@ function addFixRow(extra){
 // in both columns for backward compatibility, see renderRemoveSections();
 // never created new.
 function addRemoveOldRow(extra){
+  collapseFixRowsWithProduct();
   state.fixes.push({product:"", qty:1, custom:"", oldModel:"", oldModelCustom:"", newSN:"", oldSN:"", ch:"", storageSlot:"", phoneNo:"", oldPhoneNo:"", remark:"", newMdvrImei:"", mdvrDeviceId:"", mdvrServer:"", section:"remove", extra: !!extra});
   renderFixRows();
   updatePreview();
 }
 function addRemoveNewRow(extra){
+  collapseFixRowsWithProduct();
   state.fixes.push({product:"", qty:1, custom:"", oldModel:"", oldModelCustom:"", newSN:"", oldSN:"", ch:"", storageSlot:"", phoneNo:"", oldPhoneNo:"", remark:"", newMdvrImei:"", mdvrDeviceId:"", mdvrServer:"", section:"install", extra: !!extra});
   renderFixRows();
   updatePreview();
 }
 function addRemoveEditRow(extra){
+  collapseFixRowsWithProduct();
   state.fixes.push({product:"", qty:1, custom:"", oldModel:"", oldModelCustom:"", newSN:"", oldSN:"", ch:"", storageSlot:"", phoneNo:"", oldPhoneNo:"", remark:"", newMdvrImei:"", mdvrDeviceId:"", mdvrServer:"", section:"edit", extra: !!extra});
   renderFixRows();
   updatePreview();
@@ -4732,7 +4752,7 @@ function buildOldModelHalf(row, idx, standalone){
 // collapseFixRowsWithProduct() ด้านล่าง) ไม่ใช่ย่อพรวดทุกครั้งที่ render
 let fixRowExpandedOverride = {};
 function isFixRowExpanded(row, idx){
-  if(!row.product) return true;
+  if(!row.product && !row.oldModel) return true;
   return fixRowExpandedOverride[idx] !== undefined ? fixRowExpandedOverride[idx] : true;
 }
 function toggleFixRowExpand(idx){
@@ -4745,8 +4765,9 @@ function toggleFixRowExpand(idx){
 // อุปกรณ์แล้วและยังไม่เคยสั่งขยาย/ย่อเองมาก่อน (ไม่ทับ override ที่ช่างตั้งใจ
 // กดไว้แล้ว)
 function collapseFixRowsWithProduct(){
+  const noCh = missingChannelRows(); // ยังไม่เลือก CH = เปิดค้างไว้ให้เห็นว่ายังขาด
   state.fixes.forEach((r, i)=>{
-    if(r.product && fixRowExpandedOverride[i] === undefined) fixRowExpandedOverride[i] = false;
+    if((r.product || r.oldModel) && !noCh.includes(i + 1) && fixRowExpandedOverride[i] === undefined) fixRowExpandedOverride[i] = false;
   });
 }
 // บรรทัดสรุปตอนย่อ — ใช้ fixLine() เดียวกับที่ขึ้นในรายงานจริงเป๊ะ (ตัด "- "
@@ -4764,9 +4785,27 @@ function buildFixRowCollapsedSummary(row, idx){
   const expandBtn = document.createElement('button');
   expandBtn.type = 'button'; expandBtn.className = 'fix-expand-btn'; expandBtn.title = 'ขยายดู/แก้ไข';
   expandBtn.textContent = '▾';
-  wrap.appendChild(text); wrap.appendChild(expandBtn);
+  const rm = document.createElement('button');
+  rm.type = 'button'; rm.className = 'fix-expand-btn'; rm.title = 'ลบ'; rm.textContent = '×';
+  rm.onclick = e=>{ e.stopPropagation(); removeFixRow(idx); };
+  wrap.appendChild(text); wrap.appendChild(expandBtn); wrap.appendChild(rm);
   wrap.onclick = ()=> toggleFixRowExpand(idx);
   return wrap;
+}
+// ①ถอด/②ติดตั้ง/③แก้ไข — ย่อเหลือบรรทัดเดียวได้เหมือนงานซ่อม (ผู้ใช้แจ้ง 2026-12-26: ของเยอะแล้วยาวมาก)
+function buildSectionRow(row, idx, build){
+  if(!isFixRowExpanded(row, idx)) return buildFixRowCollapsedSummary(row, idx);
+  const body = build();
+  if(!row.product && !row.oldModel) return body;
+  const outer = document.createElement('div');
+  const bar = document.createElement('div');
+  bar.className = 'fix-collapse-bar';
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'fix-collapse-toggle'; btn.textContent = '▴ ย่อ';
+  btn.onclick = ()=> toggleFixRowExpand(idx);
+  bar.appendChild(btn);
+  outer.append(bar, body);
+  return outer;
 }
 // การ์ดเต็มตอนขยาย — ของเดิมทั้งหมด (buildProductHalf()+buildOldModelHalf())
 // แค่เติมแถบ "▴ ย่อ" ไว้ด้านบนให้กดย่อกลับได้
@@ -4870,15 +4909,15 @@ function renderRemoveSections(ctx){
   state.fixes.forEach((row, idx)=>{
     if(row.auto) return; // แถวที่สร้างจากแผง "ของบนรถคันเก่า" (renderMoveSet) — ไม่โชว์ซ้ำในช่องกรอกเอง
     if(row.section === 'edit'){
-      editContainer.appendChild(!isUpgradeLike(state.tpl) ? buildProductHalf(row, idx, ctx)
+      editContainer.appendChild(!isUpgradeLike(state.tpl) ? buildSectionRow(row, idx, ()=> buildProductHalf(row, idx, ctx))
         : isFixRowExpanded(row, idx) ? buildFixRowExpanded(row, idx, ctx) : buildFixRowCollapsedSummary(row, idx));
       return;
     }
     if(row.section === 'remove' || row.section === 'pair'){
-      oldContainer.appendChild(buildRemoveOldEntry(row, idx));
+      oldContainer.appendChild(buildSectionRow(row, idx, ()=> buildRemoveOldEntry(row, idx)));
     }
     if(row.section === 'install' || row.section === 'pair'){
-      newContainer.appendChild(buildProductHalf(row, idx, installCtx));
+      newContainer.appendChild(buildSectionRow(row, idx, ()=> buildProductHalf(row, idx, installCtx)));
     }
   });
 
@@ -4915,13 +4954,16 @@ function renderStickers(){
     const cur = state.stickers[s.key];
     if(opts.length <= 6 && (!cur || cur === STICKER_PLACEHOLDER || opts.includes(cur))){
       const seg = document.createElement('div');
-      seg.className = 'stk-seg'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', s.text);
+      seg.className = 'stk-seg' + (opts.includes(cur) ? ' picked' : ''); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', s.text);
       opts.forEach(opt=>{
         const b = document.createElement('button');
         b.type = 'button'; b.textContent = opt;
         b.setAttribute('aria-pressed', String(cur === opt));
         b.onclick = ()=>{
           state.stickers[s.key] = opt;
+          // มือถือ: เลือกแล้วเหลือปุ่มเดียว กดซ้ำเพื่อเปิดตัวเลือกกลับมา (ดู .stk-seg.picked)
+          const reopen = b.getAttribute('aria-pressed') === 'true' && seg.classList.contains('picked');
+          seg.classList.toggle('picked', !reopen);
           seg.querySelectorAll('button').forEach(x=> x.setAttribute('aria-pressed', String(x === b)));
           updatePreview();
         };
@@ -4950,7 +4992,7 @@ function renderChecklist(){
   wrap.innerHTML = '';
   TEMPLATES[state.tpl].checklist.forEach(item=>{
     const box = document.createElement('div');
-    box.className = 'check-item' + (item.type === 'steelbox' || item.type === 'db9' ? ' wide' : '');
+    box.className = 'check-item' + (item.type === 'steelbox' || item.type === 'db9' ? ' wide' : ' simple');
     box.dataset.miss = item.text;
     const lbl = document.createElement('div');
     lbl.className = 'lbl';
@@ -6365,6 +6407,22 @@ function autoOpenFilledFolds(){
     if(filled) card.classList.remove('folded');
   });
 }
+// ติ๊กครบแล้วพับข้อที่ติ๊กไว้ เหลือข้อที่ต้องเลือกเอง — ปุ่มเดียวกันใช้เปิด/ปิดรายการ
+let checklistFolded = false;
+function simpleChecksDone(){ return (TEMPLATES[state.tpl].checklist || []).every(i=> i.type === 'steelbox' || i.type === 'db9' || state.checklist[i.key]); }
+function onCheckAllBtn(){
+  if(simpleChecksDone()) checklistFolded = !checklistFolded;
+  else { checklistFolded = true; checkAllSimpleItems(); }
+  syncCheckAllBtn();
+}
+function syncCheckAllBtn(){
+  const done = simpleChecksDone(), btn = document.getElementById('checkAllBtn');
+  if(!done) checklistFolded = false;
+  document.getElementById('checklistItems').classList.toggle('folded', checklistFolded);
+  const n = document.querySelectorAll('#checklistItems > .simple').length;
+  btn.innerHTML = !done ? qcIcon('check', 20) + 'ติ๊กข้อที่เหลือทั้งหมด' : checklistFolded ? `${qcIcon('check', 20)}ตรวจแล้ว ${n} ข้อ · กดเพื่อดู` : 'ซ่อนข้อที่ตรวจแล้ว';
+  btn.classList.toggle('done', done && checklistFolded);
+}
 function checkAllSimpleItems(){
   (TEMPLATES[state.tpl].checklist || []).forEach(item=>{ if(item.type !== 'steelbox' && item.type !== 'db9' && !state.checklist[item.key]) state.checklist[item.key] = true; });
   renderChecklist();
@@ -6378,6 +6436,7 @@ function qcStepOfMissing(m){
   return 2;
 }
 function updateQcSteps(missing){
+  syncCheckAllBtn();
   const nav = document.getElementById('qcSteps');
   if(!nav) return;
   const by = {1:[],2:[],3:[],4:[]};

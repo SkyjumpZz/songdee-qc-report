@@ -299,6 +299,24 @@ body.pg-form{padding-bottom:190px;}
 @media (min-width:1000px){ .hf-date{flex:0 1 400px;} .hf-bar input[type=search]{flex:1 1 320px;} .hf-bar select{flex:0 1 190px;} .scope-toggle span.tab{flex:0 0 auto; padding:0 18px;}
   .pg-hist #list{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 16px; align-items:start;} .pg-hist .history-item-wrap{margin:0;} .pg-hist #list > :not(.history-item-wrap){grid-column:1 / -1;} }
 @media (min-width:860px){ #list:has(> .ta-card){display:grid; gap:12px 16px;} }
+/* งานที่ของเยอะ: หัวข้อที่ยังว่างเหลือแถวเดียว · ของบนรถบรรทัดละชิ้น */
+.remove-subsection:has(> #removeOldRows:empty, > #removeNewRows:empty, > #removeEditRows:empty){display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-top:14px;}
+.remove-subsection:has(> #removeOldRows:empty, > #removeNewRows:empty, > #removeEditRows:empty) > .remove-subsection-title{flex:1 1 112px; margin:0;}
+.remove-subsection:has(> #removeOldRows:empty, > #removeNewRows:empty, > #removeEditRows:empty) > .btn-add{flex:1 1 185px; width:auto; margin:0;}
+.fix-entry-collapsed{padding:8px 8px 8px 14px !important; margin-bottom:8px;}
+.fix-entry-collapsed .fix-expand-btn{width:44px; height:44px;}
+#problemsCard.slim{display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px;} #problemsCard.slim .card-title, #problemsCard.slim .btn-add{margin:0;} #problemsCard.slim .btn-add{flex:1 1 180px; width:auto;} #problemsCard.slim #issueBanner{flex:1 1 100%; order:3; margin:0;}
+#problemsCard.slim #problemRows{display:none;}
+.move-row{display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 10px; border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; padding:6px 0; margin:0;}
+.move-row .nm{margin:0; line-height:1.35;} .move-row select{display:block; width:auto; max-width:100%; min-height:40px; margin-top:4px; padding:4px 26px 4px 10px; font-size:14px;}
+#checklistItems.folded > .simple{display:none;} #checkAllBtn.done{background:var(--ok-soft); color:var(--accent-2); border-color:transparent;}
+.move-seg{flex-wrap:nowrap; gap:4px;} .move-seg button{flex:0 0 auto; min-width:0; padding:0 9px; border-radius:10px; white-space:nowrap;}
+.track-preview summary{min-height:44px; display:flex; align-items:center; font-size:15px; font-weight:600; cursor:pointer;} .track-preview summary::before{content:'▸'; margin-right:8px;} .track-preview details[open] summary::before{content:'▾';}
+@media (max-width:699px){
+  .sticker-row:has(.stk-seg.picked){display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; margin-bottom:8px;} .sticker-row:has(.stk-seg.picked) .name{margin:0;}
+  .stk-seg.picked button[aria-pressed="false"]{display:none;} .stk-seg.picked button{padding:6px 14px;}
+  #previewCard .preview{max-height:320px; overflow-y:auto;}
+}
 /* จอเล็ก: หัวฟอร์มเลื่อนหาย เหลือแถบหมวดติดบน · ข้อที่ขาดเป็นแถวเดียวเลื่อนข้างได้ */
 @media (max-width:1239px){
   .form-top{top:-66px;}
@@ -331,6 +349,7 @@ body.pg-form{padding-bottom:190px;}
   .actionbar .action-missing{grid-column:1; font-size:15px;} .actionbar .actionbar-inner, .actionbar #sentLinkWrap{grid-column:2;}
   .actionbar #untrackedWarning{grid-column:1 / -1; margin-bottom:10px !important;}
 }
+@media (min-width:700px){ .move-row .nm{display:flex; align-items:center; justify-content:space-between; gap:10px;} .move-row select{margin:0; flex:none;} }
 @media (min-width:1500px){ .stk-seg button{flex:1 1 90px;} }
 /* แก้ข้อความ LINE เองในขั้นสุดท้าย */
 .lt-head{display:flex; align-items:center; gap:10px; min-height:44px; flex:none;}
