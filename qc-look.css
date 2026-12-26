@@ -183,8 +183,7 @@ body.pg-form{padding-bottom:190px;}
 .qc-step span{font-size:13px; color:var(--text-dim);}
 .qc-step.cur b{font-weight:700; color:var(--text);} .qc-step.cur .bar, .qc-step.cur .bar i{background:var(--brand);}
 .qc-step.miss span{color:var(--wn);}
-#appMain[data-cur="1"] > [data-step]:not([data-step="1"]), #appMain[data-cur="2"] > [data-step]:not([data-step="2"]),
-#appMain[data-cur="3"] > [data-step]:not([data-step="3"]), #appMain[data-cur="4"] > [data-step]:not([data-step="4"]){display:none !important;}
+.form-col{display:contents;}
 .tpl-tabs{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; padding:0; border:0; background:transparent; border-radius:0; margin:0;}
 .tpl-tabs button{grid-column:span 2; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-height:80px; padding:6px 4px; border:1px solid var(--line); border-radius:14px; background:var(--bg-input); color:var(--text); font-size:15px; line-height:1.25;}
 .tpl-tabs button:nth-child(n+4){grid-column:span 3; flex-direction:row; min-height:56px;}
@@ -242,11 +241,20 @@ body.pg-form{padding-bottom:190px;}
 .actionbar-inner{max-width:688px; background:transparent; border:0; border-radius:0; padding:0; box-shadow:none; backdrop-filter:none;}
 [data-theme="dark"] .actionbar-inner{background:transparent;}
 .action-missing{max-width:688px; margin:0 auto 10px; padding:0; border:0; background:transparent; text-align:left; font-size:14px; color:var(--wn); white-space:normal;}
+.action-missing{display:flex; flex-wrap:wrap; align-items:center; gap:8px;} .action-missing span{font-weight:600;}
+.action-missing button{min-height:44px; padding:0 14px; border:0; border-radius:12px; background:var(--wn-soft); color:var(--wn); font-size:15px; font-weight:600; cursor:pointer;}
+.action-missing button:hover{box-shadow:inset 0 0 0 2px currentColor;}
+@keyframes missFlash{0%,60%{box-shadow:0 0 0 4px var(--wn);} 100%{box-shadow:0 0 0 4px transparent;}}
+.miss-flash{animation:missFlash 1.6s ease-out; border-radius:12px;}
+.stk-seg{display:flex; flex-wrap:wrap; gap:8px;}
+.stk-seg button{flex:1 1 40%; min-height:48px; padding:6px 8px; border:1px solid var(--line); border-radius:12px; background:var(--bg-input); color:var(--text); font-size:15px; font-weight:500; line-height:1.25; cursor:pointer;}
+.stk-seg button:hover{border-color:var(--text-dim);}
+.stk-seg button[aria-pressed="true"]{background:var(--accent-2); border-color:var(--accent-2); color:var(--on-ok); font-weight:700;}
+.sticker-row:has(.stk-seg){display:block; margin-bottom:14px;} .sticker-row:has(.stk-seg) .name{margin-bottom:8px; font-weight:600;}
+#checkAllBtn{width:100%; margin:4px 0 6px;}
 .action-missing.ok{color:var(--accent-2);}
 .actionbar .btn-primary, .actionbar .btn-red{min-height:56px; font-size:17px; flex:2;} .actionbar .btn-secondary{min-height:56px; flex:1;}
 #untrackedWarning{max-width:688px; margin:0 auto 10px !important; font-size:14px;}
-.actionbar[data-cur="4"] .only-next{display:none;} .actionbar:not([data-cur="4"]) .only-send{display:none !important;}
-.actionbar[data-cur="1"] #untrackedWarning, .actionbar[data-cur="3"] #untrackedWarning{display:none;}
 @media (max-width:999px){ .pg-form #pageTabs{display:none;} }
 @media (min-width:1000px){ .tester-bar .phone-nav{display:none;} }
 @media (min-width:1000px){
@@ -291,14 +299,49 @@ body.pg-form{padding-bottom:190px;}
 @media (min-width:1000px){ .hf-date{flex:0 1 400px;} .hf-bar input[type=search]{flex:1 1 320px;} .hf-bar select{flex:0 1 190px;} .scope-toggle span.tab{flex:0 0 auto; padding:0 18px;}
   .pg-hist #list{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 16px; align-items:start;} .pg-hist .history-item-wrap{margin:0;} .pg-hist #list > :not(.history-item-wrap){grid-column:1 / -1;} }
 @media (min-width:860px){ #list:has(> .ta-card){display:grid; gap:12px 16px;} }
-/* ฟอร์มบนจอคอม: กรอกทางซ้าย เห็นข้อความ LINE ทางขวาตลอดทุกขั้น */
+/* งานที่ของเยอะ: หัวข้อที่ยังว่างเหลือแถวเดียว · ของบนรถบรรทัดละชิ้น */
+.remove-subsection:has(> #removeOldRows:empty, > #removeNewRows:empty, > #removeEditRows:empty){display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-top:14px;}
+.remove-subsection:has(> #removeOldRows:empty, > #removeNewRows:empty, > #removeEditRows:empty) > .remove-subsection-title{flex:1 1 112px; margin:0;}
+.remove-subsection:has(> #removeOldRows:empty, > #removeNewRows:empty, > #removeEditRows:empty) > .btn-add{flex:1 1 185px; width:auto; margin:0;}
+.fix-entry-collapsed{padding:8px 8px 8px 14px !important; margin-bottom:8px;}
+.fix-entry-collapsed .fix-expand-btn{width:44px; height:44px;}
+#problemsCard.slim{display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px;} #problemsCard.slim .card-title, #problemsCard.slim .btn-add{margin:0;} #problemsCard.slim .btn-add{flex:1 1 180px; width:auto;} #problemsCard.slim #issueBanner{flex:1 1 100%; order:3; margin:0;}
+#problemsCard.slim #problemRows{display:none;}
+.move-row{display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 10px; border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; padding:6px 0; margin:0;}
+.move-row .nm{margin:0; line-height:1.35;} .move-row select{display:block; width:auto; max-width:100%; min-height:40px; margin-top:4px; padding:4px 26px 4px 10px; font-size:14px;}
+#checklistItems.folded > .simple{display:none;} #checkAllBtn.done{background:var(--ok-soft); color:var(--accent-2); border-color:transparent;}
+.move-seg{flex-wrap:nowrap; gap:4px;} .move-seg button{flex:0 0 auto; min-width:0; padding:0 9px; border-radius:10px; white-space:nowrap;}
+.track-preview summary{min-height:44px; display:flex; align-items:center; font-size:15px; font-weight:600; cursor:pointer;} .track-preview summary::before{content:'▸'; margin-right:8px;} .track-preview details[open] summary::before{content:'▾';}
+@media (max-width:699px){
+  .sticker-row:has(.stk-seg.picked){display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; margin-bottom:8px;} .sticker-row:has(.stk-seg.picked) .name{margin:0;}
+  .stk-seg.picked button[aria-pressed="false"]{display:none;} .stk-seg.picked button{padding:6px 14px;}
+  #previewCard .preview{max-height:320px; overflow-y:auto;}
+}
+/* จอเล็ก: หัวฟอร์มเลื่อนหาย เหลือแถบหมวดติดบน · ข้อที่ขาดเป็นแถวเดียวเลื่อนข้างได้ */
+@media (max-width:1239px){
+  .form-top{top:-66px;}
+  .action-missing{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none;} .action-missing > *{flex:none;}
+}
+@media (min-width:1000px) and (max-width:1239px){ .form-top{top:-78px;} }
+@media (min-width:700px) and (max-width:1239px){ .stk-seg button{flex:1 1 90px;} }
+@media (max-width:560px), (min-width:1240px) and (max-width:1499px){ #jobInfoCard > .row2:has(#jobDateDay) > *{flex:1 1 100%; grid-column:1 / -1;} }
+/* ฟอร์มบนจอคอม: ทั้งฟอร์มหน้าเดียว ซ้าย = งานและสิ่งที่ทำ · ขวา = ตรวจ รูป ข้อความ LINE */
 @media (min-width:1240px){
-  .pg-form #appMain:not(.app-hidden){display:grid; grid-template-columns:minmax(0,1fr) minmax(340px,34%); grid-template-rows:repeat(15,auto) 1fr; column-gap:24px; align-items:start; max-width:1440px;}
-  .pg-form #appMain > *{grid-column:1; min-width:0;}
-  .pg-form #appMain > .form-top{grid-column:1 / -1; grid-row:1;}
-  .pg-form #appMain[data-cur] > #previewCard[data-step]{display:flex !important; flex-direction:column; grid-column:2; grid-row:2 / 17; position:sticky; top:160px; max-height:calc(100vh - 280px); box-sizing:border-box;}
-  #previewCard .preview{overflow-y:auto; min-height:0;}
-  .pg-form #appMain:not([data-cur="4"]) #missingBadge{display:none;}
+  .pg-form #appMain:not(.app-hidden){display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; align-items:start; max-width:1440px; padding-top:0; padding-bottom:28px;}
+  body.pg-form{padding-bottom:132px;}
+  .pg-form #appMain > .form-top, .pg-form #appMain > .editing-banner{grid-column:1 / -1;}
+  .pg-form .form-col{display:block; min-width:0;}
+  .pg-form .card{padding:18px 20px; margin-bottom:14px;}
+  .form-top{display:flex; align-items:center; gap:32px; padding:14px 16px;}
+  .form-top .form-ttl{flex:0 1 auto; margin:0;} .form-top .form-ttl p{max-width:260px;} .form-top .qc-steps{flex:1;}
+  .plate-box input[type=text]{height:62px; font-size:28px;}
+  .stk-seg{gap:6px;} .stk-seg button{flex:1 1 30%; font-size:14px; padding:4px;}
+  .sticker-row:has(.stk-seg){margin-bottom:10px;} .sticker-row:has(.stk-seg) .name{margin-bottom:5px; font-size:15px;}
+  #previewCard .preview{max-height:340px; overflow-y:auto;}
+  #checklistItems{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:24px;} #checklistItems .wide{grid-column:1 / -1;}
+  .check-footer-row .check-toggle{font-size:15px;}
+  #missingBadge{display:none;}
+  #jobInfoCard select{padding-left:10px; padding-right:24px; background-position:right 7px center;}
   .actionbar{display:grid; grid-template-columns:minmax(0,1fr) minmax(340px,34%); column-gap:24px; align-items:center; padding-left:max(32px, calc((100% - 1624px) / 2)); padding-right:max(32px, calc((100% - 1624px) / 2));}
   .actionbar.app-hidden{display:none;}
   .actionbar > *{min-width:0;}
@@ -306,17 +349,17 @@ body.pg-form{padding-bottom:190px;}
   .actionbar .action-missing{grid-column:1; font-size:15px;} .actionbar .actionbar-inner, .actionbar #sentLinkWrap{grid-column:2;}
   .actionbar #untrackedWarning{grid-column:1 / -1; margin-bottom:10px !important;}
 }
+@media (min-width:700px){ .move-row .nm{display:flex; align-items:center; justify-content:space-between; gap:10px;} .move-row select{margin:0; flex:none;} }
+@media (min-width:1500px){ .stk-seg button{flex:1 1 90px;} }
 /* แก้ข้อความ LINE เองในขั้นสุดท้าย */
 .lt-head{display:flex; align-items:center; gap:10px; min-height:44px; flex:none;}
 .lt-tag{font-size:13px; font-weight:600; padding:3px 9px; border-radius:8px; background:var(--wn-soft); color:var(--wn);}
 .lt-btn{margin-left:auto; min-height:44px; padding:0 14px; display:inline-flex; align-items:center; gap:7px;}
-#appMain:not([data-cur="4"]) .lt-btn, #appMain:not([data-cur="4"]) .lt-reset{display:none;}
 #lineTextInput{width:100%; box-sizing:border-box; height:60vh; min-height:280px; font-family:inherit; font-size:16px; line-height:1.65; padding:14px; resize:vertical;}
 .lt-note{font-size:14px; color:var(--text-dim); margin-top:10px;}
 .lt-stale{font-size:14px; background:var(--wn-soft); color:var(--wn); border-radius:12px; padding:10px 12px; margin-bottom:10px;}
 .lt-reset{width:100%; margin-top:10px;}
 #lineTextInput:not(.app-hidden) ~ .missing-badge{display:none;}
-@media (min-width:1240px){ #previewCard > *{flex-shrink:0;} #previewCard .preview{flex:0 1 auto;} #lineTextInput{flex:0 1 auto; height:calc(100vh - 470px); min-height:160px; font-size:15px; resize:none;} #previewCard .missing-badge{flex-shrink:1; overflow-y:auto; min-height:22px;} }
 /* บันทึกการส่ง LINE */
 .send-log{margin:8px 0; padding:8px 12px; border-left:3px solid var(--line); font-size:14px; line-height:1.6; overflow-wrap:anywhere;}
 .send-log.ok{border-color:var(--accent-2);} .send-log.warn{border-color:var(--wn);} .send-log.bad{border-color:var(--brand);}
